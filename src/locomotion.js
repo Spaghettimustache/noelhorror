@@ -124,7 +124,7 @@ export function teleport(p, yaw) {   // p: the ground you land on; yaw: where yo
 }
 
 // ===== PC and phones (no headset): the gorilla knuckle-walks for you.
-export const walk = { on: false, head: 0.78, yaw: 0, pitch: 0, bodyYaw: 0, phase: 0, moving: 0, air: 0, lift: [0, 0], hand: [null, null], fresh: true, x: 0, y: 0, run: false, jump: false, speed: 1 };
+export const walk = { on: false, head: 0.78, yaw: 0, pitch: 0, bodyYaw: 0, phase: 0, moving: 0, air: 0, lift: [0, 0], hand: [null, null], fresh: true, x: 0, y: 0, run: false, jump: false, speed: 1, ladders: [] };
 const WALK_BODY = [[0, 0.16], [-0.3, 0.21]];
 export function walkStep(dt, time) {
   rig.quaternion.identity(); pose.head.set(0, walk.head, 0); pose.headQ.setFromEuler(new THREE.Euler(walk.pitch, walk.yaw, 0, 'YXZ'));
@@ -134,6 +134,10 @@ export function walkStep(dt, time) {
   const change = mv.multiplyScalar((walk.run ? 4.5 : 2.2) * amt).sub(new V3(v.x, 0, v.z)), accel = (ice ? 2 : grounded ? 14 : 3) * dt; if (change.length() > accel) change.setLength(accel); v.x += change.x; v.z += change.z;
   if (grounded) v.y = clamp((ground.point.y + walk.head - head.y) * 10, -3, 3) + CFG.gravity * dt;
   if (walk.jump && grounded) { v.y = 4.3; walk.air = time + 0.3; } walk.jump = false;
+  if (amt > 0.1) for (const l of walk.ladders) {   // walk into a ladder and you go up it
+    const x = head.x - l.at.x, z = head.z - l.at.z, wish = -Math.sin(walk.yaw) * walk.y + Math.cos(walk.yaw) * walk.x, wishZ = -Math.cos(walk.yaw) * walk.y - Math.sin(walk.yaw) * walk.x;
+    if (Math.hypot(x, z) < 0.6 && x * l.into.x + z * l.into.z < 0.05 && (wish * l.into.x + wishZ * l.into.z) > 0.35 * amt && head.y - walk.head < l.at.y + 0.12) { v.y = 2 + CFG.gravity * dt; walk.air = time + 0.05; }
+  }
   v.y -= CFG.gravity * dt; const total = v.clone().multiplyScalar(dt), steps = Math.max(1, Math.ceil(total.length() / 0.07));
   for (let s = 0; s < steps; s++) {
     const disp = total.clone().divideScalar(steps);

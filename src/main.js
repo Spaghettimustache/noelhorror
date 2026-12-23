@@ -75,7 +75,7 @@ $('vol').value = store.get('vol', 1); $('turn').value = store.get('turn', '45');
 
 (async () => {
   await Promise.all(['40px "Special Elite"', '40px "Reenie Beanie"'].map(f => document.fonts.load(f).catch(() => { }))); await new Promise(r => setTimeout(r, 30));
-  forest = buildForest(scene); game = new Game(scene, forest); game.onHud = hud; game.buzz = (s, ms) => buzz(s, ms); chunks = scene.children.filter(c => c.userData.chunk); showMenu(); if (Q.has('debug')) window.NOEL = { THREE, game, forest, scene, camera, renderer, rig, pose, walk, gorilla, step, begin, audio, headWorld, teleport, hold: () => renderer.setAnimationLoop(null) };
+  forest = buildForest(scene); walk.ladders = forest.ladders; game = new Game(scene, forest); game.onHud = hud; game.buzz = (s, ms) => buzz(s, ms); chunks = scene.children.filter(c => c.userData.chunk); showMenu(); if (Q.has('debug')) window.NOEL = { THREE, game, forest, scene, camera, renderer, rig, pose, walk, gorilla, step, begin, audio, headWorld, teleport, hold: () => renderer.setAnimationLoop(null) };
   renderer.setAnimationLoop(loop); await audio.preload(); const vr = await navigator.xr?.isSessionSupported?.('immersive-vr').catch(() => false); $('flat').textContent = vr ? 'Play without VR' : touch ? 'Play on this phone' : 'Play on this screen'; $('flat').disabled = false;
   $('vr').hidden = !vr; $('turnRow').hidden = !vr; $('line').textContent = vr ? 'Four lanterns. Four notes. One door.' : 'Best in a VR headset: open this page in the Quest browser.';
 })();
