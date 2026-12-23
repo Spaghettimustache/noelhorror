@@ -89,7 +89,7 @@ export function finish(c, wrap = true) {
   t.colorSpace = THREE.NoColorSpace; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter; t.generateMipmaps = true;
   t.wrapS = t.wrapT = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = 4; return t;
 }
-export function canvas(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; }
+export function canvas(w, h, draw, opts) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d', opts), w, h); return c; }
 export function tex(w, h, f, after) {   // f(x, y) -> [r, g, b, a] 0..1
   return finish(canvas(w, h, g => {
     const im = g.createImageData(w, h);
