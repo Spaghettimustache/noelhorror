@@ -102,11 +102,20 @@ function carve(g) {   // every flat piece a slightly different shade, so you see
 function join(gs) { const o = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['uv', 2], ['color', 3], ['normal', 3]]) { const all = []; for (const g of gs) all.push(...g.attributes[k].array); o.setAttribute(k, new THREE.Float32BufferAttribute(all, n)); } o.computeBoundingSphere(); return o; }
 function bodyGeo() { const b = new Buf(); lathe(b, [[-0.5, 0.01, 0.01, 0, 0.7], [-0.495, 0.078, 0.064, 0, 0.75], [-0.425, 0.142, 0.112, -0.006, 0.9], [-0.31, 0.17, 0.13, -0.008], [-0.18, 0.166, 0.116, 0], [-0.085, 0.172, 0.104, 0.006], [-0.054, 0.15, 0.088, 0.01, 0.9], [-0.046, 0.07, 0.066, 0.016, 0.6], [0.01, 0.055, 0.055, 0.018, 0.5]], 8); return carve(sheet(b.geometry(), AT.body)); }
 const limb = (r0, r1, end, seed) => { const b = new Buf(); tube(b, [new V3(0, end ? 0.03 : 0.05, 0), new V3(0, -0.1, 0), new V3(0, -0.55, 0), new V3(0, -1.02, 0)], [r0 * 0.86, r0 * 1.06, lerp(r0, r1, 0.5) * 1.08, r1 * 0.92], 6, { seed, uv: [1, 0.85] }); return carve(sheet(b.geometry(), AT.arm)); };
-function handGeo(s) {   // fingers along -Z, palm down. A thumb and two fingers, and that's all
-  const b = new Buf(), o = { uv: [1, 3] }; tube(b, [new V3(0, 0, 0.085), new V3(0, 0.003, 0.03), new V3(0, 0.005, -0.03), new V3(0, 0.002, -0.062)], [0.042, 0.058, 0.062, 0.054], 6, o);
-  for (const q of [-1, 1]) tube(b, [new V3(q * 0.027, 0.004, -0.045), new V3(q * 0.034, 0.008, -0.095), new V3(q * 0.037, 0, -0.14), new V3(q * 0.036, -0.008, -0.16)], [0.032, 0.031, 0.026, 0.009], 5, { ...o, col: W1, col2: [0.86, 0.84, 0.82] });
-  tube(b, [new V3(-s * 0.03, -0.002, 0.03), new V3(-s * 0.072, -0.004, -0.004), new V3(-s * 0.092, -0.01, -0.044), new V3(-s * 0.094, -0.014, -0.06)], [0.032, 0.03, 0.024, 0.008], 5, { ...o, col2: [0.86, 0.84, 0.82] });
-  const g = b.geometry(), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * 0.72); g.computeVertexNormals(); return carve(sheet(g, AT.hand));
+// Fingers along -Z, palm down. A thumb and two fingers, and that's all. Every one has a knuckle and a joint in the middle:
+// the thumb follows your thumb, the one next to it your trigger finger, the last one your grip.
+function handGeo(s) {
+  const b = new Buf(), o = { uv: [1, 3] }, tip = { ...o, col: W1, col2: [0.9, 0.88, 0.86] }, ends = [0]; tube(b, [new V3(0, 0, 0.085), new V3(0, 0.003, 0.03), new V3(0, 0.005, -0.03), new V3(0, 0.002, -0.062)], [0.042, 0.058, 0.062, 0.054], 6, o); ends.push(b.n / 3);
+  tube(b, [[0.03, -0.002, 0.03], [0.058, -0.003, 0.008], [0.074, -0.004, -0.008], [0.086, -0.007, -0.026], [0.094, -0.01, -0.046], [0.097, -0.012, -0.062], [0.098, -0.014, -0.074]].map(([x, y, z]) => new V3(-s * x, y, z)), [0.032, 0.032, 0.029, 0.027, 0.025, 0.019, 0.007], 6, tip); ends.push(b.n / 3);
+  for (const q of [-s, s]) { tube(b, [[0.027, 0.004, -0.042], [0.031, 0.007, -0.064], [0.034, 0.008, -0.086], [0.036, 0.006, -0.106], [0.037, 0.003, -0.124], [0.037, -0.001, -0.146], [0.037, -0.005, -0.166], [0.036, -0.008, -0.176]].map(([x, y, z]) => new V3(q * x, y, z)), [0.032, 0.032, 0.03, 0.03, 0.028, 0.026, 0.019, 0.008], 6, tip); ends.push(b.n / 3); }
+  const g = b.geometry(), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * 0.72); g.computeVertexNormals(); carve(sheet(g, AT.hand));
+  const D = new V3(-s * 0.62, 0, -0.78).normalize(), F = new V3(0, 0, -1), bone = (from, to, dir, k1, k2, target, a1, a2) => ({ from, to, dir, k1, k2, axis: dir.clone().cross(target).normalize(), a1, a2 }), down = new V3(0, -1, 0);
+  g.userData.bones = [bone(ends[1], ends[2], D, new V3(-s * 0.05, -0.002, 0.014), new V3(-s * 0.086, -0.005, -0.026), new V3(s * 0.75, -0.66, 0), 0.75, 0.95), ...[-s, s].map((q, n) => bone(ends[2 + n], ends[3 + n], F, new V3(q * 0.031, 0.002, -0.06), new V3(q * 0.036, 0.001, -0.114), down, 1.3, 1.65))]; return g;
+}
+const _p = new V3(), _q = new V3(), _r = new V3(), HALF = 0.013; // (how far to each side of a joint it bends)
+function bend(g, rest, n, c) {   // finger n: 0 straight, 1 a fist, a bit under 0 lifted up
+  const B = g.userData.bones[n], P = g.attributes.position; for (let i = B.from; i < B.to; i++) { _p.fromArray(rest, i * 3); for (const [k, a] of [[B.k2, c > 0 ? c * B.a2 : 0], [B.k1, c * B.a1]]) { const x = rest[i * 3] - k.x, y = rest[i * 3 + 1] - k.y, z = rest[i * 3 + 2] - k.z, w = clamp(((x * B.dir.x + y * B.dir.y + z * B.dir.z) / HALF + 1) / 2); if (w) _p.sub(k).applyAxisAngle(B.axis, a * w).add(k); } P.setXYZ(i, _p.x, _p.y, _p.z); } P.needsUpdate = true;
+  const N = g.attributes.normal; for (let i = B.from; i < B.to; i += 3) { _p.fromBufferAttribute(P, i); _q.fromBufferAttribute(P, i + 1).sub(_p); _r.fromBufferAttribute(P, i + 2).sub(_p); _q.cross(_r).normalize(); for (let j = i; j < i + 3; j++) N.setXYZ(j, _q.x, _q.y, _q.z); } N.needsUpdate = true;
 }
 const W1 = [1, 1, 1]; let shape = null;
 const shapes = () => shape ||= { body: bodyGeo(), heads: { calm: headGeo('calm'), talk: headGeo('talk'), evil: headGeo('evil') }, up: limb(0.066, 0.056, 0, 3), low: limb(0.058, 0.046, 1, 5), hands: [handGeo(-1), handGeo(1)], eyes: (() => { const b = new Buf(); for (const s of [-1, 1]) blob(b, M(s * 0.043, 0.006, BACK - WIDE * 0.975), 0.008, 0.008, 0.008, 1); return b.geometry(); })() };
@@ -114,7 +123,8 @@ let hot = null;
 export class Ape {
   constructor(scene, look = 0, { self = false, name = '' } = {}) {
     const G = shapes(); this.scene = scene; this.self = self; this.root = new THREE.Group(); scene.add(this.root); this.sk = skin(look); const add = g => { const o = new THREE.Mesh(g, this.sk.m); o.frustumCulled = false; this.root.add(o); return o; };
-    this.head = add(G.heads.calm); this.body = add(G.body); this.a = [0, 1].map(i => ({ up: add(G.up), low: add(G.low), hand: add(G.hands[i]) })); this.head.visible = !self; this.eyes = new THREE.Mesh(G.eyes, hot ||= mat({ keep: true, color: [2.2, 0.16, 0.08], emit: 1, fogK: 0.4 })); this.eyes.visible = false; this.head.add(this.eyes);
+    this.head = add(G.heads.calm); this.body = add(G.body); this.a = [0, 1].map(i => { const g = G.hands[i].clone(); g.userData = G.hands[i].userData; for (const k of ['position', 'normal']) g.attributes[k].setUsage(THREE.DynamicDrawUsage); return { up: add(G.up), low: add(G.low), hand: add(g), rest: G.hands[i].attributes.position.array, curl: [0, 0, 0], shown: [0, 0, 0] }; }); this.grip = [[0, 0, 0], [0, 0, 0]];   // (grip: how far every finger wants to be closed. Thumb, trigger finger, grip finger)
+    this.head.visible = !self; this.eyes = new THREE.Mesh(G.eyes, hot ||= mat({ keep: true, color: [2.2, 0.16, 0.08], emit: 1, fogK: 0.4 })); this.eyes.visible = false; this.head.add(this.eyes);
     this.face = 'calm'; this.yaw = null; this.at = new V3(); this.vel = new V3(); this.lean = new V3(); if (name) this.tag(name);
   }
   look(i) { this.sk = skin(i); for (const o of [this.head, this.body, ...this.a.flatMap(a => [a.up, a.low, a.hand])]) o.material = this.sk.m; }
@@ -129,13 +139,16 @@ export class Ape {
     const neck = head.clone().add(new V3(0, -0.105, 0.03).applyQuaternion(headQ)); if (this.self) neck.copy(head).addScaledVector(F, -0.09).add(new V3(0, -0.17, 0)); this.body.position.copy(neck);
     this.lean.lerp(new V3(clamp(this.vel.x * 0.07, -0.35, 0.35), 0, clamp(this.vel.z * 0.07, -0.35, 0.35)), 1 - Math.exp(-6 * dt)); const up = new V3(this.lean.x, 1, this.lean.z).normalize(); this.body.quaternion.setFromUnitVectors(UP, up).multiply(new Q().setFromAxisAngle(UP, this.yaw));   // (it swings behind you when you run)
     for (const i of [0, 1]) { const s = i ? 1 : -1, a = this.a[i], q = handQ[i], sh = new V3(s * 0.158, -0.118, 0.006).applyQuaternion(this.body.quaternion).add(neck), h = hands[i], w = h.clone().add(new V3(0, 0, 0.07).applyQuaternion(q)); a.hand.position.copy(h); a.hand.quaternion.copy(q); const L = w.distanceTo(sh), e = elbow(sh, w, Math.max(0.31, L * 0.505), new V3(0, -0.45, 0).addScaledVector(R, s * 0.75).addScaledVector(F, -0.6)); span(a.up, sh, e); span(a.low, e, w); }
+    this.fingers(dt);
   }
+  fingers(dt) { for (const i of [0, 1]) { const a = this.a[i]; for (let n = 0; n < 3; n++) { a.curl[n] += (this.grip[i][n] - a.curl[n]) * (dt > 0 ? 1 - Math.exp(-26 * dt) : 1); if (Math.abs(a.curl[n] - a.shown[n]) > 0.006) bend(a.hand.geometry, a.rest, n, a.shown[n] = a.curl[n]); } } }
   // standing on its knuckles at p (the ground), looking at `to`. t makes it breathe; tilt rolls its head
   stand(p, to, dt, { t = 0, tilt = 0, h = 0.66, yaw } = {}) {
     const y = yaw ?? Math.atan2(-(to.x - p.x), -(to.z - p.z)), F = new V3(-Math.sin(y), 0, -Math.cos(y)), R = new V3(Math.cos(y), 0, -Math.sin(y)), head = p.clone().add(new V3(0, h + Math.sin(t * 1.6) * 0.008, 0)).addScaledVector(F, 0.04), d = to.clone().sub(head);
-    const hq = new Q().setFromEuler(new THREE.Euler(clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)), -0.7, 0.7), Math.atan2(-d.x, -d.z), tilt, 'YXZ')), hands = [-1, 1].map(s => p.clone().addScaledVector(R, s * 0.27).addScaledVector(F, 0.16 + s * 0.05).add(new V3(0, 0.035, 0))), q = [-1, 1].map(s => new Q().setFromEuler(new THREE.Euler(-0.1, y + s * -0.25, 0, 'YXZ'))); this.pose(head, hq, hands, q, dt, y); return head;
+    const hq = new Q().setFromEuler(new THREE.Euler(clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)), -0.7, 0.7), Math.atan2(-d.x, -d.z), tilt, 'YXZ')), hands = [-1, 1].map(s => p.clone().addScaledVector(R, s * 0.27).addScaledVector(F, 0.16 + s * 0.05).add(new V3(0, 0.035, 0))), q = [-1, 1].map(s => new Q().setFromEuler(new THREE.Euler(-0.1, y + s * -0.25, 0, 'YXZ'))); for (const i of [0, 1]) for (let n = 0; n < 3; n++) this.grip[i][n] = -0.32 * Math.max(0, Math.sin(t * 5.2 - (i ? n : 2 - n) * 0.75 + i * 2.4)) * (Math.sin(t * 0.55 + i * 1.9) > 0.15 ? 1 : 0);   // (it drums its fingers while it waits)
+    this.pose(head, hq, hands, q, dt, y); return head;
   }
   label2(cam) { if (!this.label) return; const d = cam.distanceTo(this.at); this.label.visible = d < 13 && this.face !== 'evil' && !this.quiet; this.label.position.copy(this.at).add(new V3(0, 0.29, 0)); this.label.lookAt(cam); this.label.scale.setScalar(0.8 + d * 0.09); }
   show(v) { this.root.visible = v; }
-  dispose() { this.tag(''); this.scene.remove(this.root); }
+  dispose() { this.tag(''); for (const a of this.a) a.hand.geometry.dispose(); this.scene.remove(this.root); }
 }

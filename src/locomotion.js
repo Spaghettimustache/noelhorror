@@ -7,7 +7,7 @@ import { closest, raycast, sphereCast } from './physics.js';
 export const CFG = { velocityHistorySize: 8, maxArmLength: 1.5, unStickDistance: 1, velocityLimit: 0.4, maxJumpSpeed: 7.5, jumpMultiplier: 1.25,
   minimumRaycastDistance: 0.032191392, defaultSlideFactor: 0.03, defaultPrecision: 0.995, handOffset: 0.04619139, gravity: 7.6, wallPushOut: 1.5, headRadius: 0.15 };
 export const rig = new THREE.Group();
-export const pose = { head: new V3(0, 1.5, 0), headQ: new Q(), hand: [new V3(-0.25, 1.1, -0.25), new V3(0.25, 1.1, -0.25)], handQ: [new Q(), new Q()] };
+export const pose = { head: new V3(0, 1.5, 0), headQ: new Q(), hand: [new V3(-0.25, 1.1, -0.25), new V3(0.25, 1.1, -0.25)], handQ: [new Q(), new Q()], curl: [[0, 0, 0], [0, 0, 0]] };   // (curl: thumb, trigger finger, grip finger. 0 open, 1 closed)
 export const headWorld = () => pose.head.clone().applyQuaternion(rig.quaternion).add(rig.position);
 export const headWorldQ = () => rig.quaternion.clone().multiply(pose.headQ);
 export const handWorld = i => pose.hand[i].clone().applyQuaternion(rig.quaternion).add(rig.position);
@@ -124,14 +124,15 @@ export function teleport(p, yaw) {   // p: the ground you land on; yaw: where yo
 }
 
 // ===== PC and phones (no headset): the gorilla knuckle-walks for you.
-export const walk = { on: false, head: 0.78, yaw: 0, pitch: 0, bodyYaw: 0, phase: 0, moving: 0, air: 0, lift: [0, 0], hand: [null, null], fresh: true, x: 0, y: 0, run: false, jump: false, speed: 1, ladders: [] };
+export const walk = { on: false, head: 0.78, yaw: 0, pitch: 0, bodyYaw: 0, phase: 0, moving: 0, air: 0, grab: 0, lift: [0, 0], hand: [null, null], fresh: true, x: 0, y: 0, run: false, jump: false, speed: 1, ladders: [] };
 const WALK_BODY = [[0, 0.16], [-0.3, 0.21]];
 export function walkStep(dt, time) {
   rig.quaternion.identity(); pose.head.set(0, walk.head, 0); pose.headQ.setFromEuler(new THREE.Euler(walk.pitch, walk.yaw, 0, 'YXZ'));
   const head = headWorld(), v = gorilla.velocity, F = new V3(-Math.sin(walk.yaw), 0, -Math.cos(walk.yaw)), R = new V3(Math.cos(walk.yaw), 0, -Math.sin(walk.yaw)), mv = F.multiplyScalar(walk.y).add(R.multiplyScalar(walk.x));
   const amt = Math.min(1, mv.length()); if (amt > 1e-3) mv.normalize();
-  const ground = raycast(head, DOWN, walk.head + 0.5), grounded = !!ground && time > walk.air, ice = grounded && ground.slip > 0.5;
-  const change = mv.multiplyScalar((walk.run ? 4.5 : 2.2) * amt).sub(new V3(v.x, 0, v.z)), accel = (ice ? 2 : grounded ? 14 : 3) * dt; if (change.length() > accel) change.setLength(accel); v.x += change.x; v.z += change.z;
+  const ground = raycast(head, DOWN, walk.head + 0.5), grounded = !!ground && time > walk.air, ice = grounded && ground.slip > 0.5, slide = ice && ground.normal.y < 0.992;
+  const change = mv.multiplyScalar((walk.run ? 4.5 : 2.2) * amt).sub(new V3(v.x, 0, v.z)), accel = (slide ? 0.5 : ice ? 2 : grounded ? 14 : 3) * dt; if (change.length() > accel) change.setLength(accel); v.x += change.x; v.z += change.z;
+  if (slide) { const n = ground.normal, k = Math.exp(-0.5 * dt); v.x = (v.x + n.x * n.y * 9.8 * dt) * k; v.z = (v.z + n.z * n.y * 9.8 * dt) * k; }   // down you go
   if (grounded) v.y = clamp((ground.point.y + walk.head - head.y) * 10, -3, 3) + CFG.gravity * dt;
   if (walk.jump && grounded) { v.y = 4.3; walk.air = time + 0.3; } walk.jump = false;
   if (amt > 0.1) for (const l of walk.ladders) {   // walk into a ladder and you go up it

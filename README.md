@@ -16,7 +16,7 @@ You pick the map before you press Play. If friends are already playing, you go w
 
 | | Move | Take a note or a strawberry |
 |---|---|---|
-| **VR** | Push off the ground, trunks and branches with your hands. Right stick turns. | Touch it |
+| **VR** | Push off the ground, trunks and branches with your hands. Right stick turns. Your fingers move: trigger, grip, and your thumb on a button. | Touch it |
 | **Computer** | WASD, Shift to run, Space to jump, mouse to look | E or click (strawberries: just walk into them) |
 | **iPad, iPhone, Android** | Stick on the left, drag to look, Jump button | Tap the button |
 
@@ -60,6 +60,7 @@ GitHub Pages and Vercel can show the game too, but they can't run rooms: put you
 | `src/locomotion.js` | The gorilla movement, ported from Gilla WebXR, plus walking for PC and phones |
 | `src/forest.js` | Map 1: ground, trees, the eight places a lantern can be |
 | `src/clouds.js` | Map 2: the islands, stairs and everything on them, and the strawberries |
+| `src/playground.js` | The playground in the clouds |
 | `src/noel.js`, `src/angel.js` | Noel, and the one in the clouds: how they're built and how they move |
 | `src/game.js` | The rules: hunts, jump scares, notes, the ending. Timings and speeds are here |
 | `src/heaven.js` | Map 2's rules. How many strawberries and how long he waits are at the top |

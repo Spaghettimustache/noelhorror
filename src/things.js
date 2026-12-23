@@ -4,7 +4,7 @@ import { V3, Q, UP, clamp, lerp, smooth, damp, deltaAngle, rng, rand, lookBasis 
 import { mat, finish, canvas, G } from './gfx.js';
 import { Buf, M, box, tube, blob } from './build.js';
 import { groundAt } from './forest.js';
-import { gorilla, headWorld, headWorldQ, handWorldQ, gripOf, walk } from './locomotion.js';
+import { gorilla, headWorld, headWorldQ, handWorldQ, gripOf, walk, pose } from './locomotion.js';
 import { Ape, span, elbow } from './ape.js';
 // ---- YOU: see ape.js. NOEL's four letters fill in on the back of your left hand.
 const armSeg = (r0, r1, seed) => { const b = new Buf(); tube(b, [new V3(), new V3(0, -0.3, 0), new V3(0, -0.75, 0), new V3(0, -1, 0)], [r0, lerp(r0, r1, 0.2) * 1.15, r1 * 1.05, r1], 7, { jag: 0.16, seed, uv: [2, 1.4] }); return b.geometry(); };
@@ -17,7 +17,9 @@ export class Arms {   // you, as you see yourself: the same body as everybody el
   look(i) { this.ape.look(i); }
   letters(n) { const g = this.cv.getContext('2d'); g.clearRect(0, 0, 128, 48); g.font = '700 34px "Special Elite", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; [...'NOEL'].forEach((c, i) => { g.lineWidth = 5; g.strokeStyle = i < n ? 'rgba(20,0,0,.9)' : 'rgba(0,0,0,.35)'; g.strokeText(c, 20 + i * 29.5, 26); g.fillStyle = i < n ? '#ff3a22' : 'rgba(228,217,187,.45)'; g.fillText(c, 20 + i * 29.5, 26); }); this.tx.needsUpdate = true; }
   berries(n, all, left) { const g = this.cv.getContext('2d'), w = 104 * clamp(left); g.clearRect(0, 0, 128, 48); g.font = '700 27px "Special Elite", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 5; g.strokeStyle = 'rgba(60,0,10,.85)'; g.strokeText(`${n} / ${all}`, 64, 18); g.fillStyle = '#ff5a6a'; g.fillText(`${n} / ${all}`, 64, 18); g.fillStyle = 'rgba(20,0,10,.7)'; g.fillRect(10, 36, 108, 9); g.fillStyle = left > 0.5 ? '#ffffff' : left > 0.25 ? '#ffb3c4' : '#ff3a22'; g.fillRect(12, 38, w, 5); this.tx.needsUpdate = true; }   // (in the clouds: how many, and how long he'll wait)
-  update(dt) { for (const i of [0, 1]) { this.q[i].copy(handWorldQ(i)).multiply(gripOf(i)); this.hand[i].copy(i ? gorilla.lastRight : gorilla.lastLeft); } this.ape.pose(headWorld(), headWorldQ(), this.hand, this.q, dt, walk.on ? walk.bodyYaw : undefined); }
+  update(dt) {
+    walk.grab = Math.max(0, walk.grab - dt); for (const i of [0, 1]) for (let n = 0; n < 3; n++) { const up = walk.lift[i]; this.ape.grip[i][n] = !walk.on ? pose.curl[i][n] : walk.grab > 0.12 ? 0.95 : up >= 1 ? -0.3 + n * 0.12 : up > 0.004 ? Math.min(0.62, up * 9) * (n ? 1 : 0.6) : 0.03; }   // (without a headset: they close when a hand lifts, spread when you jump, and grab when you take something)
+    for (const i of [0, 1]) { this.q[i].copy(handWorldQ(i)).multiply(gripOf(i)); this.hand[i].copy(i ? gorilla.lastRight : gorilla.lastLeft); } this.ape.pose(headWorld(), headWorldQ(), this.hand, this.q, dt, walk.on ? walk.bodyYaw : undefined); }
 }
 // ---- A LANTERN and its note
 const NOTES = [

@@ -26,6 +26,7 @@ function readXR(frame, dt) {
   const ref = renderer.xr.getReferenceSpace(), vp = frame.getViewerPose(ref); if (vp) { const p = vp.transform.position, o = vp.transform.orientation; pose.head.set(p.x, p.y, p.z); pose.headQ.set(o.x, o.y, o.z, o.w); }
   for (const s of frame.session.inputSources) {
     const i = s.handedness === 'left' ? 0 : s.handedness === 'right' ? 1 : -1; if (i < 0) continue; const sp = s.gripSpace || s.targetRaySpace, ps = sp && frame.getPose(sp, ref); if (ps) { const p = ps.transform.position, o = ps.transform.orientation; pose.hand[i].set(p.x, p.y, p.z); pose.handQ[i].set(o.x, o.y, o.z, o.w); }
+    { const b = s.gamepad?.buttons, v = n => b?.[n]?.value ?? 0, on = n => !!(b?.[n]?.touched || b?.[n]?.pressed), c = pose.curl[i]; c[0] = [3, 4, 5, 6].some(on) ? 0.85 : 0; c[1] = Math.max(v(0), on(0) ? 0.16 : 0); c[2] = Math.max(v(1), on(1) ? 0.16 : 0); }   // your fingers: thumb on a button or the stick, trigger, grip
     if (i === 0) { const x = !!s.gamepad?.buttons[4]?.pressed; if (x && !xWas) muteMe(); xWas = x; }
     if (i !== 1 || !s.gamepad || game.frozen) continue; const x = s.gamepad.axes[2] ?? 0, a = turnBy();
     if (a) { if (!snapped && Math.abs(x) > 0.7) { gorilla.turn((x > 0 ? -1 : 1) * a * Math.PI / 180); snapped = true; } else if (Math.abs(x) < 0.3) snapped = false; } else { const o = Math.abs(x) - 0.2; if (o > 0) gorilla.turn(-Math.sign(x) * o / 0.8 * 2.4 * dt); }
@@ -35,12 +36,13 @@ const buzz = (s, ms, hand) => { for (const src of renderer.xr.getSession()?.inpu
 gorilla.onTouch = (i, at, surf, speed) => { if (mode === 'menu') return; audio.tap(surf, at, Math.min(0.25 + speed * 0.14, 1)); if (renderer.xr.isPresenting) buzz(Math.min(0.2 + speed * 0.1, 0.8), 25, i); };
 
 // ---- keyboard and mouse
+const press = () => { game.press = true; walk.grab = 0.4; };
 const keys = new Set(), view = $('view'), playing = () => mode === 'flat';
-addEventListener('keydown', e => { if (!playing()) return; keys.add(e.code); if (e.code === 'Space') { walk.jump = true; e.preventDefault(); } if (e.code === 'KeyE' && !e.repeat) game.press = true; if (e.code === 'KeyM' && !e.repeat) muteMe(); });
+addEventListener('keydown', e => { if (!playing()) return; keys.add(e.code); if (e.code === 'Space') { walk.jump = true; e.preventDefault(); } if (e.code === 'KeyE' && !e.repeat) press(); if (e.code === 'KeyM' && !e.repeat) muteMe(); });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 const lock = () => { if (!touch && document.pointerLockElement !== view) { try { view.requestPointerLock()?.catch?.(() => { }); } catch { } } };
 let drag = null; const look = (dx, dy, k) => { walk.yaw -= dx * k; walk.pitch = clamp(walk.pitch - dy * k, -1.45, 1.45); };
-view.addEventListener('mousedown', e => { if (!playing() || touch) return; if (document.pointerLockElement === view) game.press = true; else { drag = [e.clientX, e.clientY]; lock(); } });
+view.addEventListener('mousedown', e => { if (!playing() || touch) return; if (document.pointerLockElement === view) press(); else { drag = [e.clientX, e.clientY]; lock(); } });
 addEventListener('mousemove', e => { if (!playing() || touch) return; if (document.pointerLockElement === view) { if (Math.abs(e.movementX) < 300) look(e.movementX, e.movementY, 0.0024); } else if (drag) { look(e.clientX - drag[0], e.clientY - drag[1], 0.005); drag = [e.clientX, e.clientY]; } }); addEventListener('mouseup', () => { drag = null; });
 // ---- touch: a stick on the left, drag anywhere else to look. (An iPad can have a keyboard too: it goes by what you used last)
 const useTouch = on => { if (touch === on) return; touch = on; if (mode === 'flat') controls(); }; addEventListener('pointerdown', e => { if (e.pointerType === 'touch') useTouch(true); else if (e.pointerType === 'mouse') useTouch(false); }, true); addEventListener('keydown', e => { if (mode === 'flat' && /^(Key[WASD]|Arrow)/.test(e.code)) useTouch(false); }, true);
@@ -49,7 +51,7 @@ const stick = { id: null, x: 0, y: 0 }, eye = { id: null, x: 0, y: 0 };
 $('stick').addEventListener('pointerdown', e => { stick.id = e.pointerId; $('stick').setPointerCapture(e.pointerId); moveStick(e); }); $('stick').addEventListener('pointermove', e => { if (e.pointerId === stick.id) moveStick(e); }); for (const ev of ['pointerup', 'pointercancel']) $('stick').addEventListener(ev, () => { stick.id = null; stick.x = stick.y = 0; $('stick').firstElementChild.style.transform = ''; });
 function moveStick(e) { const r = $('stick').getBoundingClientRect(); let x = (e.clientX - r.left - r.width / 2) / 50, y = (e.clientY - r.top - r.height / 2) / 50; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = -y; $('stick').firstElementChild.style.transform = `translate(${x * 42}px,${y * 42}px)`; }
 view.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' && playing() && eye.id === null) { eye.id = e.pointerId; eye.x = e.clientX; eye.y = e.clientY; } }); addEventListener('pointermove', e => { if (e.pointerId !== eye.id) return; look(e.clientX - eye.x, e.clientY - eye.y, 0.0058); eye.x = e.clientX; eye.y = e.clientY; }); for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (e.pointerId === eye.id) eye.id = null; });
-$('jump').addEventListener('pointerdown', () => { walk.jump = true; }); $('take').addEventListener('pointerdown', e => { e.preventDefault(); game.press = true; });
+$('jump').addEventListener('pointerdown', () => { walk.jump = true; }); $('take').addEventListener('pointerdown', e => { e.preventDefault(); press(); });
 function readKeys() { const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0; walk.x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'); walk.y = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'); walk.run = !!k('ShiftLeft', 'ShiftRight'); if (stick.id !== null) { walk.x = stick.x; walk.y = stick.y; walk.run = Math.hypot(stick.x, stick.y) > 0.92; } if (game.frozen) walk.x = walk.y = 0; }
 
 // ---- the loop
