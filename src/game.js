@@ -1,13 +1,18 @@
 // ===== The night: four lanterns, one NOEL. Calm -> he's noticed you (the colour goes) -> he runs (red) -> calm again.
 // And in between, the director: every so often, something jumps out at you.
-import * as THREE from 'three';
-import { V3, UP, clamp, lerp, smooth, damp, rand, pick, shuffle } from './util.js';
-import { G, LIGHTS } from './gfx.js';
+// Two things to keep apart: `world` is what's happening to everybody (the host's game decides it and tells the rest, see hear()),
+// `phase` is what's happening to you: the same as the world, unless you're dead, out, waiting to get in, or in the menu.
+import * as THREE from '../vendor/three.module.min.js';
+import { V3, Q, UP, clamp, lerp, smooth, damp, rand, pick, shuffle } from './util.js';
+import { G, LIGHTS, mat, finish, canvas } from './gfx.js';
 import { groundAt, OUT } from './forest.js';
 import { Noel } from './noel.js';
 import { Lantern, Panel, Veil, Lost, Arms, words, noteTexture, makeSnow, makeSky } from './things.js';
 import { play } from './audio.js';
-import { raycast } from './physics.js';
+import { raycast, closest } from './physics.js';
+import { Ape } from './ape.js';
+import { Friends } from './friends.js';
+import { mic, say as speak } from './voice.js';
 import { gorilla, headWorld, headWorldQ, handWorld, forward, teleport, walk, rig } from './locomotion.js';
 
 const MOOD = {   // mono: how much colour is gone; tint: what it's replaced with
@@ -21,33 +26,60 @@ const MOOD = {   // mono: how much colour is gone; tint: what it's replaced with
 export class Game {
   constructor(scene, forest) {
     this.scene = scene; this.f = forest; const T = forest.T; this.T = T;
-    this.noel = new Noel(scene, T); this.ghost = new Noel(scene, T); this.lost = new Lost(scene, T); this.arms = new Arms(scene, T); this.veil = new Veil(scene); this.page = new Panel(scene, 0.4, 0.514); this.msg = new Panel(scene, 0.9, 0.45); this.msg.y = 0.2; this.snow = makeSnow(scene); this.sky = makeSky(scene);
+    this.noel = new Noel(scene, T); this.ghost = new Noel(scene, T); this.lost = new Lost(scene, T); this.arms = new Arms(scene); this.friends = new Friends(scene); this.friends.onevent = m => this.hear(m); this.friends.onback = () => { if (this.phase !== 'menu' && this.phase !== 'wait') this.friends.send('hello'); }; this.double = new Ape(scene, 0); this.copies = []; this.skin = 0; this.world = 'menu'; this.veil = new Veil(scene); this.page = new Panel(scene, 0.4, 0.514); this.msg = new Panel(scene, 0.9, 0.45); this.msg.y = 0.2; this.snow = makeSnow(scene); this.sky = makeSky(scene);
     this.noel.onStep = (p, s) => play(pick(['stomp0', 'stomp1', 'stomp2']), { at: p, vol: 0.5 + s * 0.12, vary: 0.1, ref: 3.5 }); this.ghost.onStep = (p, s) => play(pick(['stomp0', 'stomp1', 'stomp2']), { at: p, vol: 0.8, vary: 0.1, ref: 3 });
     this.t = 0; this.mood = null; this.setMood('calm', 99); this.head = 1; this.headGoal = 1; this.lanterns = []; this.phase = 'menu'; this.co = null; this.loops = {}; this.onHud = () => { }; this.buzz = () => { }; this.prompt = null; this.frozen = false; this.deaths = 0; this.seen = {}; this.lastLoud = 0; this.bag = [];
-    this.noteTex = [0, 1, 2, 3].map(noteTexture);
+    this.noteTex = [0, 1, 2, 3].map(noteTexture); this.boardTex = finish(canvas(260, 44, () => { }), false); const bd = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.21), mat({ map: this.boardTex, blend: true })); bd.applyMatrix4(forest.board); scene.add(bd); this.board();
   }
   // ---- the look of everything
   setMood(name, k = 3) { this.moodName = name; this.goal = MOOD[name]; this.moodK = k; if (!this.mood) { const m = MOOD[name]; this.mood = { mono: m.mono, d: m.d, tint: m.tint.slice(), fog: m.fog.slice(), amb: m.amb.slice(), moon: m.moon.slice() }; } if (k >= 50) this.applyMood(1); }
   applyMood(dt) { const m = this.mood, g = this.goal, a = 1 - Math.exp(-this.moodK * dt); m.mono = lerp(m.mono, g.mono, a); m.d = lerp(m.d, g.d, a); for (const k of ['tint', 'fog', 'amb', 'moon']) for (let i = 0; i < 3; i++) m[k][i] = lerp(m[k][i], g[k][i], a); G.uMono.value = m.mono; G.uFogD.value = m.d; G.uTint.value.set(...m.tint); G.uFogCol.value.set(...m.fog); G.uAmb.value.set(...m.amb); G.uMoonCol.value.set(...m.moon); }
+  look(i) { this.skin = i; this.arms.look(i); this.double.look(i); for (const c of this.copies) c.look(i); }
+  board() { const c = this.boardTex.image, g = c.getContext('2d'), F = this.friends, n = [...F.peers.values()].filter(p => p.playing).length + 1; g.clearRect(0, 0, c.width, c.height); g.font = '40px "Reenie Beanie", cursive'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#efe6cd'; g.fillText(F.on ? `code ${F.code}: ${n} of you` : 'only you out here', c.width / 2, c.height / 2 + 2, c.width - 8); this.boardTex.needsUpdate = true; }
+  // ---- what's happening to everybody
+  get boss() { return this.friends.isHost; }
+  tell(e, m = {}) { if (!this.boss) return; if (this.friends.on) this.friends.send(e, m); this.hear({ e, ...m, from: this.friends.id }); }
+  hear(m) {
+    const F = this.friends, live = !['menu', 'wait'].includes(this.phase), me = m.from === F.id;
+    if (m.e === 'hello') { if (me) { if (this.phase === 'wait') this.tell('new', { places: this.pickPlaces() }); } else if (this.boss && live && this.world !== 'won') F.send('sync', { to: m.from, places: this.places, taken: this.taken, world: this.world, x: this.noel.pos.x, z: this.noel.pos.z, el: this.t - this.phaseAt, run: this.runFor }); return; }
+    if (m.e === 'new') { if (this.phase === 'won') this.pending = m; else if (this.phase !== 'menu') this.begin(m); return; } if (m.e === 'sync') { if (this.phase === 'wait') this.begin(m); else if (live && this.phase !== 'won') this.sync(m, true); return; }
+    if (!live) return; if (m.e === 'joined' || m.e === 'left') { this.board(); if (m.e === 'joined' || m.playing) this.note2(`${m.name} ${m.e === 'joined' ? 'is here' : 'is gone'}`); return; }
+    if (m.e === 'take') { const l = this.boss && this.lanterns[m.i]; if (l && l.on && this.phase !== 'won') this.tell('note', { i: m.i, by: m.from }); } else if (m.e === 'note') this.note(m.i, m.by); else if (m.e === 'seen') { if (this.boss && this.world === 'calm' && this.notes > 0 && this.notes < 4 && Number.isFinite(m.x + m.z)) this.tell('spot', { x: m.x, z: m.z }); }
+    else if (m.e === 'spot') this.spot(m.x, m.z); else if (m.e === 'chase') this.hunt(m.x, m.z, m.run); else if (m.e === 'calm') this.endHunt(true); else if (m.e === 'finale') this.finale(m.x, m.z); else if (m.e === 'win') this.win(m.outs || []);
+    else if (m.e === 'mimic') { if (this.phase === 'calm' && !(this.reading > this.t)) { this.quit(); this.run(this.sMimic()); } }
+    else if (m.e === 'dead') { const p = F.peers.get(m.from); if (p) { play('scream1', { at: p.at.clone(), vol: 0.9, ref: 7, rate: 1.25, bus: 'scare' }); this.note2(`HE GOT ${p.name}`, '#ff3a22'); } } else if (m.e === 'out') { this.outs.add(m.from); this.outAt ||= this.t; this.note2(`${F.nameOf(m.from)} got out`, '#fff3cf'); }
+  }
+  note2(text, col = '#e6dcc0') { if (this.reading > this.t || ['dead', 'won'].includes(this.phase) || (this.said && this.said.lines[0][1] > 50)) return; this.said = null; this.say([[text, 46, col]], 2.6); }
+  turn(w) { this.world = w; if (['calm', 'notice', 'chase', 'finale'].includes(this.phase)) { this.phase = w; return true; } return false; }   // (true: it's your world too)
+  people() { const a = []; if (!['dead', 'out', 'won', 'wait', 'menu'].includes(this.phase)) a.push({ id: this.friends.id, at: this.me, look: this.flat, flat: walk.on }); for (const p of this.friends.playing) if (!p.dead && !p.out) a.push({ id: p.id, at: p.at, look: new V3(0, 0, -1).applyQuaternion(p.q).setY(0).normalize(), flat: !p.vr }); return a; }
   // ---- starting a night
-  begin() {
-    this.stopLoops(); this.reset(); this.phase = 'calm'; this.start = this.t; this.deaths = 0; this.arms.root.visible = true; this.spawn(); this.veil.a = 1; this.veil.to(0, 0.9);
+  pickPlaces() { return shuffle(this.f.places.map((_, i) => i)).slice(0, 4); }
+  begin(w) {   // w: the night the others are already in
+    const F = this.friends; this.stopLoops(); if (F.on && !w) { w = this.pending; this.pending = null; }
+    if (F.on && !w) { this.reset(); this.arms.root.visible = true; this.spawn(); this.phase = this.world = 'wait'; this.frozen = true; this.veil.a = 1; this.veil.to(1, 30); this.asked = this.t; F.send('hello'); return; }
+    this.reset(w?.places); this.phase = this.world = 'calm'; this.start = this.t; this.deaths = 0; this.arms.root.visible = true; this.spawn(); this.veil.a = 1; this.veil.to(0, 0.9); this.board();
     this.loops.wind = play('wind', { loop: true, bus: 'amb', vol: 0.9 }); this.loops.drone = play('drone', { loop: true, bus: 'amb', vol: 0.4 });
-    this.nextHunt = this.t + 75; this.nextScare = this.t + rand(20, 32); this.nextWatch = this.t + rand(9, 16); this.nextOdd = this.t + rand(12, 25); this.say([['FIND 4 YELLOW LIGHTS', 62, '#f2c14e'], [walk.on ? 'take the note off each one' : 'push off the ground with your hands', 40]], 6.5, 2.2);
+    this.nextHunt = this.t + 75; this.nextScare = this.t + rand(20, 32); this.nextWatch = this.t + rand(9, 16); this.nextOdd = this.t + rand(12, 25); this.nextMimic = this.t + rand(70, 110); this.say([['FIND 4 YELLOW LIGHTS', 62, '#f2c14e'], [walk.on ? 'take the note off each one' : 'push off the ground with your hands', 40]], 6.5, 2.2);
+    if (w) this.sync(w);
   }
-  reset() {
-    for (const l of this.lanterns) l.dispose(); const spots = shuffle(this.f.places).slice(0, 4); this.lanterns = spots.map(p => { const l = new Lantern(this.scene, this.T, this.f.mats, p.at, p.centre); l.place = p; return l; });
-    this.notes = 0; this.arms.letters(0); this.seen = {}; this.noel.hide(); this.ghost.hide(); this.lost.root.visible = false; this.co = null; this.reading = 0; this.frozen = false; this.page.hide(); this.msg.hide(); this.setMood('calm', 99); this.headGoal = this.head = 1; this.bag = []; this.f.door.goal = 0; this.f.door.open = 0; for (const l of this.f.letters) l.on = l.goal = 0; for (const s of this.f.snowmen) { s.position.copy(s.userData.home); s.userData.seen = 0; } this.onHud(0);
+  sync(w, back) {   // catch up with a night that's already going
+    if (back && String(w.places) !== String(this.places)) { this.reset(w.places); this.phase = this.world = 'calm'; } for (const i of w.taken || []) { const l = this.lanterns[i]; if (l && l.on) { l.put(); l.lit = 0; this.taken.push(i); this.f.letters[this.notes++].goal = 1; } } this.arms.letters(this.notes); this.onHud(this.notes);
+    if (w.world === 'notice') this.spot(w.x, w.z); else if (w.world === 'chase') { this.hunt(w.x, w.z, w.run); this.phaseAt = this.t - (w.el || 0); } else if (w.world === 'finale') this.finale(w.x, w.z); else if (back && this.world !== 'calm') this.endHunt();
   }
-  spawn() { teleport(this.f.spawn.pos, this.f.spawn.yaw); }
+  reset(places) {
+    for (const l of this.lanterns) l.dispose(); this.quit(); this.places = places && places.length === 4 && places.every(i => this.f.places[i]) ? places.slice() : this.pickPlaces(); this.lanterns = this.places.map(i => { const p = this.f.places[i], l = new Lantern(this.scene, this.T, this.f.mats, p.at, p.centre); l.place = p; return l; });
+    this.taken = []; this.outs = new Set(); this.outAt = 0; this.finaleAt = 0; this.after = null; this.said = null; this.notes = 0; this.arms.letters(0); this.seen = {}; this.noel.hide(); this.reading = 0; this.frozen = false; this.page.hide(); this.msg.hide(); this.setMood('calm', 99); this.headGoal = this.head = 1; this.bag = []; this.f.door.goal = 0; this.f.door.open = 0; for (const l of this.f.letters) l.on = l.goal = 0; for (const s of this.f.snowmen) { s.position.copy(s.userData.home); s.userData.seen = 0; } this.onHud(0);
+  }
+  quit() { this.co = null; this.ghost.hide(); this.ghost.shake = 0; this.lost.root.visible = false; if (this.cast) this.unmimic(); if (this.headGoal !== undefined) this.headGoal = 1; }   // whatever scare is going on: stop it, tidily
+  spawn() { const s = this.f.spawn, n = this.friends.on ? this.friends.id % 7 : 0; for (let i = 0; i < 14; i++) { const k = (n + i) % 14, p = s.pos.clone().add(new V3((k % 7 - (k % 7 ? 3.5 : 0)) * 0.75 * (k ? 1 : 0), 0, k > 6 ? 1.3 : 0)); p.y = groundAt(p.x, p.z) + 0.05; if (!closest(p.clone().add(new V3(0, 0.6, 0)), 0.38)) { teleport(p, s.yaw); return; } } teleport(s.pos, s.yaw); }   // (room for everybody)
   stopLoops() { for (const k in this.loops) { this.loops[k]?.stop(0.6); } this.loops = {}; }
-  menu() { this.stopLoops(); this.reset(); this.phase = 'menu'; this.arms.root.visible = false; this.veil.a = 0; this.veil.to(0); this.noel.show(5.5, -1.6, 2.6); this.noel.bulbs = 1; for (const l of this.f.letters) l.goal = 1; }
+  menu() { this.stopLoops(); this.reset(); this.phase = this.world = 'menu'; this.pending = null; this.friends.play(false); this.double.show(true); this.arms.root.visible = false; this.veil.a = 0; this.veil.to(0); this.noel.show(4.7, -0.9, 2.75); this.noel.bulbs = 1; for (const l of this.f.letters) l.goal = 1; }
   say(lines, secs = 4, wait = 0) { this.said = { lines, at: this.t + wait, end: this.t + wait + secs }; }
   loud(name, vol = 1, o = {}) { this.lastLoud = this.t; this.buzz(1, 260); return play(name, { bus: 'scare', vol, ...o }); }
   // ---- every frame
   update(dt, cam) {
     this.t += dt; const t = this.t, me = headWorld(), q = headWorldQ(), view = this.phase === 'menu' ? cam : me; G.uTime.value = t; this.me = me; this.fwd = forward(); this.flat = forward(true); this.applyMood(dt); this.sky.position.copy(view);
-    if (this.phase === 'menu') this.menuStep(dt, cam); else { this.play(dt, me); this.arms.update(dt); }
+    this.friends.update(dt, cam, this); if (this.phase === 'menu') this.menuStep(dt, cam); else { this.play(dt, me); this.arms.update(dt); }
     // your torch: it doesn't like him either
     const near = this.noel.visible ? me.distanceTo(this.noel.pos) : 99, jitter = this.phase === 'chase' || (near < 12 && this.phase !== 'finale') ? (Math.sin(t * 37) * Math.sin(t * 23.7) > 0.25 ? 0.25 : 1) : 1; this.head = damp(this.head, this.headGoal * jitter, 26, dt);
     G.uHeadPos.value.copy(view); if (this.phase !== 'menu') G.uHeadDir.value.set(0, -0.06, -1).applyQuaternion(q).normalize(); const h = this.phase === 'menu' ? 0.85 : this.head * (this.moodName === 'face' ? 0.7 : 1); G.uHeadCol.value.set(1.25 * h, 1.16 * h, 0.98 * h);
@@ -66,14 +98,17 @@ export class Game {
     const sw = f.swings[0], d = me.distanceTo(sw.position); this.sw = damp(this.sw ?? 0.5, d < 7.5 ? 0 : 0.5, d < 7.5 ? 6 : 0.5, dt); sw.rotation.x = Math.sin(t * 2.1) * this.sw;   // it stops when you come close
     for (const s of f.snowmen) { const v = s.position.clone().add(new V3(0, 0.8, 0)).sub(me), L = v.length(); if (L > 24) continue; const looking = v.divideScalar(L).dot(this.phase === 'menu' ? UP : this.fwd) > 0.55; if (looking) { s.userData.seen = 1; continue; } if (s.userData.seen) { s.userData.seen = 0; s.rotation.y = Math.atan2(me.x - s.position.x, me.z - s.position.z) + Math.PI; if (L > 1.9 && L < 14 && this.phase !== 'menu') { const p = s.position.clone().lerp(new V3(me.x, 0, me.z), Math.min(0.9, L - 1.7) / L); p.y = groundAt(p.x, p.z); s.position.copy(p); if (Math.random() < 0.5) play('snow1', { at: p, vol: 0.9 }); } } }
   }
-  menuStep(dt) { this.noel.tiltGoal = 0.35; }
+  menuStep(dt, cam) { this.noel.tiltGoal = 0.35; const p = this.stage || new V3(-2.4, 0, 3.4), t = this.t; p.y = groundAt(p.x, p.z); const to = cam.clone().add(new V3(Math.sin(t * 0.7) * 0.7, Math.sin(t * 0.43) * 0.25, 0)); this.double.stand(p, to, dt, { t, tilt: Math.sin(t * 0.5) * 0.09, yaw: Math.atan2(-(cam.x - p.x), -(cam.z - p.z)) + 0.3 }); }
   // ---- playing
   play(dt, me) {
-    const t = this.t, on = this.phase === 'calm'; this.grab(me); this.prox(me);
-    if (Math.hypot(me.x, me.z) > OUT || me.y < -30) { if (this.phase !== 'dead' && this.phase !== 'won') { if (this.phase === 'finale') { this.spawn(); } else { this.run(this.sLunge()); this.spawn(); } } }
+    const t = this.t, F = this.friends, on = this.phase === 'calm';
+    if (this.phase === 'wait') { if (!F.on) this.begin({ places: this.pickPlaces() }); else if (t > this.asked + 3) { this.asked = t; F.send('hello'); if (!this.said) this.say([['the others are nearly ready', 46]], 60); } return; }
+    this.grab(me); this.prox(me); if (this.reading && t > this.reading) { this.reading = 0; this.page.hide(); if (this.after && on && !this.co) this.run(this.after()); this.after = null; }
+    if (Math.hypot(me.x, me.z) > OUT || me.y < -30) { if (!['dead', 'won', 'out'].includes(this.phase)) { if (this.phase === 'calm') this.run(this.sLunge()); this.spawn(); } }
     if (this.co) { const r = this.co.next(dt); if (r.done) this.co = null; }
-    if (this.phase === 'calm') this.calm(dt, me); else if (this.phase === 'notice') this.notice(dt, me); else if (this.phase === 'chase' || this.phase === 'finale') this.chase(dt, me);
-    if (this.phase === 'finale' && this.f.door.open > 0.5 && Math.hypot(me.x - this.f.door.pos.x, me.z - this.f.door.pos.z) < 1.15 && me.y < this.f.door.pos.y + 1.4) this.win();
+    if (this.boss) this.decide(dt); else if (['notice', 'chase', 'finale'].includes(this.world)) F.follow(this.noel, dt);
+    if (this.phase === 'calm') this.calm(dt, me); else if (this.phase === 'notice') this.notice(dt, me); else if (this.phase === 'chase' || this.phase === 'finale') this.chased(dt, me);
+    if (this.phase === 'finale' && this.f.door.open > 0.5 && Math.hypot(me.x - this.f.door.pos.x, me.z - this.f.door.pos.z) < 1.15 && me.y < this.f.door.pos.y + 1.4) this.through();
     // the music box: it's coming from the nearest lantern that's still burning
     if (on && this.lanterns.some(l => l.on) && (!this.box || this.box.done)) { if (t > (this.boxAt || 0)) { const l = this.lanterns.filter(l => l.on).sort((a, b) => a.pos.distanceTo(me) - b.pos.distanceTo(me))[0]; this.box = play('musicbox', { at: l.pos, vol: 0.85, ref: 3.2, roll: 1 }); this.boxOf = l; this.boxAt = t + 27; } }
     if (this.box && !this.box.done && (!on || (this.boxOf && !this.boxOf.on))) { this.box.stop(0.3); this.box = null; this.boxAt = t + 8; }
@@ -87,60 +122,88 @@ export class Game {
       if (got) { this.take(l); break; } }
     this.press = false;
   }
-  take(l) {
-    const n = this.notes++; l.put(); play('paper', { vol: 0.9 }); play('out', { at: l.pos, vol: 1, wait: 0.25 }); play('toll', { vol: 0.85, wait: 0.9 }); this.buzz(0.6, 80); this.page.show(this.noteTex[n], walk.on ? 0.5 : 0.6); this.reading = this.t + (n === 3 ? 6 : 8); this.arms.letters(this.notes); this.onHud(this.notes); this.said = null; this.msg.hide(); this.f.letters[n].goal = 1; this.nextScare = Math.max(this.nextScare, this.t + 11); this.nextWatch = this.t + 14;
-    if (this.co && this.phase === 'calm') { this.co = null; this.ghost.hide(); this.lost.root.visible = false; this.headGoal = 1; this.setMood('calm', 6); }
-    this.run((function* () { yield* this.wait(n === 3 ? 5.5 : 7.5); this.page.hide(); this.reading = 0; if (n === 3) yield* this.finale(); else if (l.place.name === 'log') yield* this.sLog(); else if (n === 1 || Math.random() < 0.35) yield* this.sBehind(); else this.nextHunt = Math.min(this.nextHunt, this.t + rand(8, 22)); }).call(this));
+  take(l) { const i = this.lanterns.indexOf(l); if (this.boss) return this.tell('note', { i, by: this.friends.id }); if (l.asked > this.t) return; l.asked = this.t + 1.2; this.friends.send('take', { i }); }
+  note(i, by) {
+    const l = this.lanterns[i]; if (!l || !l.on) return; const n = this.notes++, mine = by === this.friends.id, last = n === 3; this.taken.push(i); l.put(); play('out', { at: l.pos, vol: 1, wait: 0.25 }); play('toll', { vol: 0.85, wait: 0.9 }); this.arms.letters(this.notes); this.onHud(this.notes); this.f.letters[n].goal = 1; this.nextScare = Math.max(this.nextScare, this.t + 11); this.nextWatch = this.t + 14; this.nextHunt = Math.max(this.nextHunt, this.t + 9); if (last) this.finaleAt = this.t + 5.5; else if (Math.random() > 0.35 && n !== 1) this.nextHunt = Math.min(this.nextHunt, this.t + rand(15, 30));
+    if (!mine) { if (this.phase === 'calm') this.note2(`${this.friends.nameOf(by)} found a note: ${this.notes} of 4`, '#f2c14e'); return; }
+    play('paper', { vol: 0.9 }); this.buzz(0.6, 80); if (this.phase === 'calm') { this.quit(); this.setMood('calm', 6); } this.said = null; this.msg.hide(); this.page.show(this.noteTex[n], walk.on ? 0.5 : 0.6); this.reading = this.t + (last ? 5.5 : 7.5);
+    this.after = last ? null : l.place.name === 'log' ? () => this.sLog() : n === 1 || Math.random() < 0.35 ? () => this.sBehind() : null;
   }
   calm(dt, me) {
-    const t = this.t; if (this.reading > t || this.co) return;
-    if (t > this.nextHunt && this.notes > 0) return this.spot(); if (t > this.nextScare) { this.scare(); return; }
+    const t = this.t; if (this.reading > t || this.co) return; if (t > this.nextScare) { this.scare(); return; }
     // sometimes he's only standing there
     const n = this.noel; if (!n.visible) { if (t > this.nextWatch) { const p = this.place(14, 22, 0.35, true); if (p) { n.show(p.x, p.z, this.faceTo(p, me)); n.bulbs = 1; this.watched = 0; this.watchEnd = t + 16; } this.nextWatch = t + 1.5; } }
-    else { const v = n.headPos().sub(me), d = v.length(), look = v.divideScalar(d).dot(this.fwd); n.yaw = this.faceTo(n.pos, me); if (look > 0.86 && this.clear(me, n.headPos())) this.watched += dt; if (d < 9) { if (this.notes > 0) return this.spot(true); this.gone(n); } else if (this.watched > 1.5 || t > this.watchEnd) this.gone(n, this.watched > 1.5); }
+    else { const v = n.headPos().sub(me), d = v.length(), look = v.divideScalar(d).dot(this.fwd); n.yaw = this.faceTo(n.pos, me); if (look > 0.86 && this.clear(me, n.headPos())) this.watched += dt; if (d < 9) { if (this.notes > 0 && this.notes < 4) { const at = { x: n.pos.x, z: n.pos.z }; if (this.boss) return this.tell('spot', at); this.friends.send('seen', at); } this.gone(n); } else if (this.watched > 1.5 || t > this.watchEnd) this.gone(n, this.watched > 1.5); }
     if (t > this.nextOdd) { this.nextOdd = t + rand(11, 26); const a = rand(6.28), p = me.clone().add(new V3(Math.cos(a) * 9, 1, Math.sin(a) * 9)); const [s, v] = pick([['whisper', 0.8], ['bells', 0.7], ['snow0', 1], ['creak', 0.9], ['wood1', 1], ['crows', 0.7], ['breath', 0.8]]); play(s, { at: p, vol: v, ref: 4, vary: 0.08 }); }
   }
   gone(n, loud) { n.hide(); this.nextWatch = this.t + rand(16, 34); if (loud) play('sting', { bus: 'scare', vol: 0.5 }); }
   faceTo(a, b) { return Math.atan2(-(b.x - a.x), -(b.z - a.z)); }
   clear(a, b) { const d = b.clone().sub(a), L = d.length(); return L < 0.1 || !raycast(a, d, L - 0.1); }
-  place(near, far, cone, sight) {   // somewhere round you: `cone` = how far off straight ahead (1 = anywhere)
-    const base = Math.atan2(this.flat.x, this.flat.z); for (let i = 0; i < 24; i++) { const a = base + rand(-1, 1) * Math.PI * cone, r = rand(near, far), x = this.me.x + Math.sin(a) * r, z = this.me.z + Math.cos(a) * r; if (Math.hypot(x, z) > 52 || Math.hypot(x, z) < 3 || this.f.obstacles.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 0.5)) continue; const p = new V3(x, groundAt(x, z), z); if (sight && !this.clear(this.me, p.clone().add(new V3(0, 2.4, 0)))) continue; return p; } return null;
+  place(near, far, cone, sight, me = this.me, flat = this.flat) {   // somewhere round you: `cone` = how far off straight ahead (1 = anywhere)
+    const base = Math.atan2(flat.x, flat.z); for (let i = 0; i < 24; i++) { const a = base + rand(-1, 1) * Math.PI * cone, r = rand(near, far), x = me.x + Math.sin(a) * r, z = me.z + Math.cos(a) * r; if (Math.hypot(x, z) > 52 || Math.hypot(x, z) < 3 || this.f.obstacles.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 0.5)) continue; const p = new V3(x, groundAt(x, z), z); if (sight && !this.clear(me, p.clone().add(new V3(0, 2.4, 0)))) continue; return p; } return null;
   }
-  // ---- the hunt
-  spot(already = false) {   // he's seen you
-    const n = this.noel, me = this.me; if (!already || !n.visible) { const p = this.place(22, 29, 1, false) || new V3(0, 0, 0); n.show(p.x, p.z, this.faceTo(p, me)); } n.bulbs = 1; this.phase = 'notice'; this.phaseAt = this.t; this.setMood('grey', 2.6); this.loops.wind?.gain(0.12, 0.6); this.loops.drone?.gain(0.9, 1); play('bells', { at: n.headPos(), vol: 1, ref: 9 }); play('bells', { at: n.headPos(), vol: 1, ref: 9, wait: 1.9 }); this.loops.heart = null; this.beat = 0;
+  // ---- the hunt. This part only runs in the host's game (or yours, if you're alone)
+  decide(dt) {
+    const t = this.t, n = this.noel, W = this.world, el = t - this.phaseAt, all = this.people();
+    if (W === 'calm') {
+      if (this.finaleAt && t > this.finaleAt) { this.finaleAt = 0; const p = pick(all) || { at: new V3(0, 0, 12) }, a = p.at, k = 1 + 21 / Math.max(0.1, Math.hypot(a.x, a.z)); let x = a.x * k, z = a.z * k; if (Math.hypot(a.x, a.z) <= 14 || Math.hypot(x, z) > 58) { const s = this.place(19, 25, 1, false, a, p.look || this.flat); if (s) { x = s.x; z = s.z; } else { x *= 0.6; z *= 0.6; } } return this.tell('finale', { x, z }); }
+      if (this.phase !== 'calm' || this.co || this.reading > t || this.finaleAt) return;
+      if (t > this.nextHunt && this.notes > 0 && this.notes < 4) { const p = pick(all), s = this.place(22, 29, 1, false, p.at, p.look) || new V3(0, 0, 0); return this.tell('spot', { x: s.x, z: s.z }); }
+      if (this.friends.playing.length && t > this.nextMimic && t < this.nextHunt - 9) { this.nextMimic = t + rand(110, 190); return this.tell('mimic'); }
+    } else if (W === 'notice') { const p = pick(all); if (el > 4.6 || all.some(p => p.at.distanceTo(n.headPos()) < 6)) { let { x, z } = n.pos; if (p && !all.some(p => Math.hypot(p.at.x - x, p.at.z - z) < 21)) { const s = this.place(16, 20, 1, false, p.at, p.look); if (s) { x = s.x; z = s.z; } } this.tell('chase', { x, z, run: 17 + this.notes * 3 }); } }
+    else if (W === 'chase' || W === 'finale') { this.stalk(dt, all, W === 'finale', el); if (this.world === 'finale' && this.outs.size) { const ids = [this.friends.id, ...this.friends.playing.map(p => p.id)]; if (ids.every(i => this.outs.has(i)) || t > this.outAt + 25) this.tell('win', { outs: ids.filter(i => this.outs.has(i)) }); } }
   }
-  heart(dt, rate) { this.beat = (this.beat || 0) - dt; if (this.beat <= 0) { this.beat = 60 / rate; play('heart', { vol: 0.95, bus: 'scare' }); this.buzz(0.25, 40); } }
-  notice(dt, me) { const n = this.noel; n.yaw = this.faceTo(n.pos, me); this.heart(dt, 78); if (this.t - this.phaseAt > 4.6 || me.distanceTo(n.headPos()) < 6) { this.phase = 'chase'; this.phaseAt = this.t; this.setMood('red', 7); if (Math.hypot(me.x - n.pos.x, me.z - n.pos.z) > 21) { const p = this.place(16, 20, 1, false); if (p) n.show(p.x, p.z, this.faceTo(p, me)); } this.loud('scream2', 0.9, { at: n.headPos(), ref: 14 }); this.loops.chase = play('chase', { loop: true, bus: 'scare', vol: 0.5 }); this.runFor = 17 + this.notes * 3; this.grow = 0; } }
-  chase(dt, me) {
-    const n = this.noel, fin = this.phase === 'finale', el = this.t - this.phaseAt, dx = me.x - n.pos.x, dz = me.z - n.pos.z, d = Math.hypot(dx, dz) || 1e-3, up = me.y - groundAt(n.pos.x, n.pos.z); this.heart(dt, lerp(150, 100, clamp(d / 25))); this.loops.chase?.gain(lerp(0.95, 0.4, clamp(d / 24)), 0.3);
-    // up a tree? he gets taller
-    if (d < 2.6 && up > n.legH + 1.5) { n.legGoal = Math.min(11, n.legGoal + dt * 0.8); this.grow += dt; if (Math.random() < dt * 1.2) play('creak', { at: n.pos, vol: 1.2, ref: 4, vary: 0.2 }); } else if (d > 5 || up < 2) n.legGoal = damp(n.legGoal, d < 6 ? 1.15 : 1.95, 2.5, dt);
+  stalk(dt, all, fin, el) {   // he goes for whoever's nearest
+    const n = this.noel, far = p => Math.hypot(p.at.x - n.pos.x, p.at.z - n.pos.z) * (p.id === this.prey ? 0.8 : 1), p = all.sort((a, b) => far(a) - far(b))[0]; if (!p) { n.vel.multiplyScalar(0.9); if (!fin && el > 2) this.tell('calm'); return; } this.prey = p.id;
+    const me = p.at, dx = me.x - n.pos.x, dz = me.z - n.pos.z, d = Math.hypot(dx, dz) || 1e-3, up = me.y - groundAt(n.pos.x, n.pos.z);
+    if (d < 2.6 && up > n.legH + 1.5) { n.legGoal = Math.min(11, n.legGoal + dt * 0.8); } else if (d > 5 || up < 2) n.legGoal = damp(n.legGoal, d < 6 ? 1.15 : 1.95, 2.5, dt);   // up a tree? he gets taller
     n.leanGoal = d < 6 && up < 3 ? 0.95 : 0.35; n.reachGoal = d < 5 ? 1 : 0; n.jawGoal = d < 9 ? 0.75 : 0.25;
     const want = new V3(dx / d, 0, dz / d), push = new V3(); for (const o of this.f.obstacles) { const ox = n.pos.x - o.x, oz = n.pos.z - o.z, od = Math.hypot(ox, oz), R = o.r + 1.1; if (od < R && Math.hypot(me.x - o.x, me.z - o.z) > o.r + 0.8) { const k = (R - od) / R, tx = -oz / od, tz = ox / od, s = tx * want.x + tz * want.z < 0 ? -1 : 1; push.x += (ox / od * 1.5 + tx * s * 1.4) * k; push.z += (oz / od * 1.5 + tz * s * 1.4) * k; } }
-    const dir = want.add(push).normalize(), slow = d < 0.9 ? 0.1 : 1, sp = (fin ? 3.5 : 3.25 + this.notes * 0.2) * smooth(0, 1.4, el) * (d < 4.5 ? 1.12 : 1) * slow * (walk.on ? 1 : 0.9); n.vel.x = damp(n.vel.x, dir.x * sp, 6, dt); n.vel.z = damp(n.vel.z, dir.z * sp, 6, dt); n.pos.x += n.vel.x * dt; n.pos.z += n.vel.z * dt; n.yaw = this.faceTo(n.pos, me);
-    if (this.t > (this.nextRoar || 0) && el > 2) { this.nextRoar = this.t + rand(4, 7.5); play(pick(['scream2', 'breath', 'giggle']), { at: n.headPos(), vol: 0.8, ref: 5, vary: 0.12, bus: 'scare' }); }
-    if (d < 1.35 && up < n.legH + 2.1 && el > 0.8) return this.die();
-    if (!fin && (el > this.runFor || (d > 34 && el > 7))) { this.endHunt(); play('giggle', { at: n.headPos(), vol: 0.9, ref: 6 }); n.hide(); }
-    if (fin && d > 30) { const p = this.place(18, 23, 1, false); if (p) { n.pos.copy(p); for (const l of n.legs) { l.foot.copy(p); l.t = 1; } } }   // (there's no losing him at the end)
+    const dir = want.add(push).normalize(), slow = d < 0.9 ? 0.1 : 1, sp = (fin ? 3.5 : 3.25 + this.notes * 0.2) * smooth(0, 1.4, el) * (d < 4.5 ? 1.12 : 1) * slow * (p.flat ? 1 : 0.9); n.vel.x = damp(n.vel.x, dir.x * sp, 6, dt); n.vel.z = damp(n.vel.z, dir.z * sp, 6, dt); n.pos.x += n.vel.x * dt; n.pos.z += n.vel.z * dt; n.yaw = this.faceTo(n.pos, me);
+    if (!fin && (el > this.runFor || (d > 34 && el > 7))) this.tell('calm'); else if (fin && d > 30) { const s = this.place(18, 23, 1, false, p.at, p.look); if (s) { n.pos.copy(s); for (const l of n.legs) { l.foot.copy(s); l.t = 1; } } }   // (there's no losing him at the end)
   }
-  endHunt() { this.phase = 'calm'; this.setMood('calm', 1.5); this.loops.chase?.stop(1.2); this.loops.chase = null; this.loops.wind?.gain(0.9, 2); this.loops.drone?.gain(0.4, 2); this.nextHunt = this.t + rand(50, 78) - this.notes * 7; this.nextScare = this.t + rand(12, 26); this.nextWatch = this.t + rand(14, 24); }
+  // ---- and this part is what it does to you
+  spot(x, z) {   // he's seen you
+    const n = this.noel; this.phaseAt = this.t; n.show(x, z, this.faceTo({ x, z }, this.me)); n.bulbs = 1; if (!this.turn('notice')) return; this.quit(); this.setMood('grey', 2.6); this.loops.wind?.gain(0.12, 0.6); this.loops.drone?.gain(0.9, 1); play('bells', { at: n.headPos(), vol: 1, ref: 9 }); play('bells', { at: n.headPos(), vol: 1, ref: 9, wait: 1.9 }); this.beat = 0;
+  }
+  heart(dt, rate) { this.beat = (this.beat || 0) - dt; if (this.beat <= 0) { this.beat = 60 / rate; play('heart', { vol: 0.95, bus: 'scare' }); this.buzz(0.25, 40); } }
+  notice(dt, me) { const n = this.noel; n.yaw = this.faceTo(n.pos, me); this.heart(dt, 78); }
+  hunt(x, z, run) { const n = this.noel; if (!n.visible || Math.hypot(n.pos.x - x, n.pos.z - z) > 1) n.show(x, z, this.faceTo({ x, z }, this.me)); n.bulbs = 1; this.phaseAt = this.t; this.runFor = run || 20; if (this.turn('chase')) { this.quit(); this.redden(); this.loud('scream2', 0.9, { at: n.headPos(), ref: 14 }); } }
+  redden() { this.setMood('red', 7); this.loops.wind?.gain(0.1, 0.3); this.loops.chase?.stop(0.1); this.loops.chase = play('chase', { loop: true, bus: 'scare', vol: this.world === 'finale' ? 0.6 : 0.5 }); }
+  chased(dt, me) {
+    const n = this.noel, el = this.t - this.phaseAt, d = Math.hypot(me.x - n.pos.x, me.z - n.pos.z) || 1e-3, up = me.y - groundAt(n.pos.x, n.pos.z); this.heart(dt, lerp(150, 100, clamp(d / 25))); this.loops.chase?.gain(lerp(0.95, 0.4, clamp(d / 24)), 0.3);
+    if (n.legGoal > n.legH + 0.1 && n.legGoal > 2.1 && Math.random() < dt * 1.2) play('creak', { at: n.pos, vol: 1.2, ref: 4, vary: 0.2 });
+    if (this.t > (this.nextRoar || 0) && el > 2) { this.nextRoar = this.t + rand(4, 7.5); play(pick(['scream2', 'breath', 'giggle']), { at: n.headPos(), vol: 0.8, ref: 5, vary: 0.12, bus: 'scare' }); }
+    if (n.visible && d < 1.35 && up < n.legH + 2.1 && el > 0.8) this.die();
+  }
+  endHunt(laugh) {
+    const n = this.noel; if (laugh && n.visible) play('giggle', { at: n.headPos(), vol: 0.9, ref: 6 }); n.hide(); this.nextHunt = this.t + rand(50, 78) - this.notes * 7; this.nextScare = this.t + rand(12, 26); this.nextWatch = this.t + rand(14, 24); if (this.nextMimic < this.t + 12) this.nextMimic = this.t + rand(12, 30); if (this.turn('calm')) this.settle();
+  }
+  settle() { this.setMood('calm', 1.5); this.loops.chase?.stop(1.2); this.loops.chase = null; this.loops.wind?.gain(0.9, 2); this.loops.drone?.gain(0.4, 2); }
   *face(n, secs, from, to, shake = 1) { let t = 0; n.jawGoal = 1; n.reach = n.reachGoal = 1; n.shake = shake; n.bulbs = 1; while (t < secs) { const f = forward(), d = lerp(from, to, smooth(0, 0.13, t)) + Math.sin(t * 40) * 0.012; n.headAt = headWorld().addScaledVector(f, d).add(new V3(0, 0.05, 0)); n.yaw = Math.atan2(f.x, f.z); t += yield; } n.shake = 0; }   // his face, right in yours
   die() {
-    this.phase = 'dead'; this.deaths++; this.frozen = true; this.prompt = null; this.loops.chase?.stop(0.05); this.loops.chase = null; this.page.hide(); this.reading = 0; gorilla.velocity.set(0, 0, 0); const fin = this.notes === 4;
-    this.run((function* () { this.setMood('face', 40); this.loud('kill', 1); this.loud('boom', 0.8); yield* this.face(this.noel, 1.55, 1.5, 0.47, 1); this.noel.hide(); this.veil.a = 1; this.veil.to(1, 30); this.setMood('calm', 99); yield* this.wait(0.9); play('breath', { vol: 0.7 }); this.say([[pick(['HE HAS YOUR SHAPE NOW', 'YOU LOOKED BACK', 'TOO SLOW', 'HE LIKES IT WHEN YOU RUN']), 56, '#ff3a22'], ['you keep your notes. wake up.', 40]], 2.8); yield* this.wait(3); this.spawn(); this.frozen = false; this.veil.to(0, 1.2); this.endHunt(); this.nextHunt += 12; if (fin) { yield* this.wait(3); yield* this.finale(); } }).call(this));
+    const F = this.friends, fin = this.world === 'finale', solo = !F.on; this.quit(); this.phase = 'dead'; this.deaths++; this.frozen = true; this.prompt = null; this.loops.chase?.stop(0.05); this.loops.chase = null; this.page.hide(); this.reading = 0; this.after = null; gorilla.velocity.set(0, 0, 0); if (solo) this.endHunt(); else F.send('dead');
+    this.run((function* () { const g = this.ghost; this.setMood('face', 40); this.loud('kill', 1); this.loud('boom', 0.8); g.show(this.me.x, this.me.z, 0); yield* this.face(g, 1.55, 1.5, 0.47, 1); g.hide(); this.veil.a = 1; this.veil.to(1, 30); this.setMood('calm', 99); yield* this.wait(0.9); play('breath', { vol: 0.7 }); this.said = null; this.say([[pick(['HE HAS YOUR SHAPE NOW', 'YOU LOOKED BACK', 'TOO SLOW', 'HE LIKES IT WHEN YOU RUN']), 56, '#ff3a22'], ['you keep your notes. wake up.', 40]], 2.8); yield* this.wait(3); this.spawn(); this.frozen = false; this.veil.to(0, 1.2);
+      this.phase = this.world; if (this.world === 'chase' || this.world === 'finale') this.redden(); else if (this.world === 'notice') this.setMood('grey', 4); else { this.settle(); this.nextHunt += 12; } if (solo && fin) this.finaleAt = this.t + 3; }).call(this));
   }
   // ---- the end of the night
-  *finale() {
-    this.f.door.goal = 1; const p = this.me.clone(), out = Math.hypot(p.x, p.z) > 14; let x = p.x * (1 + 21 / Math.hypot(p.x, p.z)), z = p.z * (1 + 21 / Math.hypot(p.x, p.z)); if (!out || Math.hypot(x, z) > 58) { const s = this.place(19, 25, 1, false); if (s) { x = s.x; z = s.z; } else { x *= 0.6; z *= 0.6; } } this.noel.show(x, z, this.faceTo({ x, z }, p)); this.noel.bulbs = 1; play('creak', { at: this.f.door.pos, vol: 1.4, ref: 16 }); play('toll', { at: this.f.door.pos, vol: 1, ref: 20, wait: 0.3 }); this.setMood('grey', 4); this.loops.wind?.gain(0.1, 0.3); yield* this.wait(1.3); this.loops.chase?.stop(0.1); this.phase = 'finale'; this.phaseAt = this.t; this.setMood('red', 7); this.loud('scream0', 0.9, { at: this.noel.headPos(), ref: 16 }); this.loops.chase = play('chase', { loop: true, bus: 'scare', vol: 0.6 }); this.say([['THE DOOR IS OPEN', 70, '#fff3cf'], ['RUN TO THE BIG TREE', 52, '#ff3a22']], 3.2);
+  finale(x, z) {
+    this.f.door.goal = 1; this.finaleAt = 0; this.noel.show(x, z, this.faceTo({ x, z }, this.me)); this.noel.bulbs = 1; this.phaseAt = this.t + 1.3; if (!this.turn('finale')) return; this.quit(); this.page.hide(); this.reading = 0; play('creak', { at: this.f.door.pos, vol: 1.4, ref: 16 }); play('toll', { at: this.f.door.pos, vol: 1, ref: 20, wait: 0.3 }); this.setMood('grey', 4); this.loops.wind?.gain(0.1, 0.3); this.loops.chase?.stop(0.1);
+    this.run((function* () { yield* this.wait(1.3); this.redden(); this.loud('scream0', 0.9, { at: this.noel.headPos(), ref: 16 }); this.said = null; this.say([['THE DOOR IS OPEN', 70, '#fff3cf'], ['RUN TO THE BIG TREE', 52, '#ff3a22']], 3.2); }).call(this));
   }
-  win() {
-    this.phase = 'won'; this.frozen = true; this.noel.hide(); this.stopLoops(); const secs = Math.round(this.t - this.start), time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-    this.run((function* () { this.setMood('door', 5); this.veil.to(1, 2.4, [1, 0.94, 0.8]); play('win', { vol: 0.9 }); yield* this.wait(1.2); this.say([['YOU GOT OUT', 96, '#fff6dc']], 2.6); yield* this.wait(3.4); this.msg.hide(); this.veil.to(1, 9, [0, 0, 0]); yield* this.wait(1.4); play('whisper', { vol: 1, bus: 'scare' }); yield* this.wait(1.7); this.spawn(); this.f.door.open = this.f.door.goal = 0; this.setMood('face', 99); this.veil.a = 0; this.veil.to(0, 30); this.loud('kill', 1); this.loud('boom', 0.9); this.noel.show(this.me.x, this.me.z, 0); yield* this.face(this.noel, 1.5, 1.7, 0.45, 1); this.noel.hide(); this.veil.a = 1; this.veil.to(1, 30); yield* this.wait(1.1); this.say([['MAP 1 SURVIVED', 78, '#f2c14e'], [`${time}   caught ${this.deaths} time${this.deaths === 1 ? '' : 's'}`, 42], ['he knows your name now', 42, '#ff3a22']], 7); yield* this.wait(8); this.begin(); }).call(this));
+  through() {   // you made it to the door
+    const F = this.friends; if (!F.on) return this.tell('win', { outs: [F.id] }); this.quit(); this.phase = 'out'; this.frozen = true; this.outs.add(F.id); this.outAt ||= this.t; F.send('out'); this.stopLoops(); this.setMood('door', 5); this.veil.to(0.8, 2.4, [1, 0.94, 0.8]); play('win', { vol: 0.9 }); this.said = null; this.say([['YOU GOT OUT', 96, '#fff6dc'], ['the others have 25 seconds', 44, '#fff6dc']], 5, 0.8);
+  }
+  win(outs) {
+    const F = this.friends, got = !F.on || outs.includes(F.id), was = this.phase; this.quit(); this.phase = this.world = 'won'; this.frozen = true; this.noel.hide(); this.stopLoops(); this.page.hide(); this.reading = 0; const secs = Math.round(this.t - this.start), time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, left = F.on ? [F.id, ...F.playing.map(p => p.id)].filter(i => !outs.includes(i)).map(i => F.nameOf(i)) : [];
+    this.run((function* () {
+      if (got) { this.setMood('door', 5); this.veil.to(1, 2.4, [1, 0.94, 0.8]); if (was !== 'out') { play('win', { vol: 0.9 }); yield* this.wait(1.2); this.said = null; this.say([['YOU GOT OUT', 96, '#fff6dc']], 2.6); yield* this.wait(3.4); } else yield* this.wait(1); } else { play('crack', { bus: 'scare', vol: 1 }); this.setMood('dark', 12); this.headGoal = 0; this.said = null; this.say([['THE DOOR SHUT', 80, '#ff3a22'], ['they left you', 48]], 2.4); yield* this.wait(3); }
+      this.msg.hide(); this.veil.to(1, 9, [0, 0, 0]); yield* this.wait(1.4); play('whisper', { vol: 1, bus: 'scare' }); yield* this.wait(1.7); this.spawn(); this.f.door.open = this.f.door.goal = 0; this.headGoal = 1; this.setMood('face', 99); this.veil.a = 0; this.veil.to(0, 30); this.loud('kill', 1); this.loud('boom', 0.9); this.noel.show(this.me.x, this.me.z, 0); yield* this.face(this.noel, 1.5, 1.7, 0.45, 1); this.noel.hide(); this.veil.a = 1; this.veil.to(1, 30); yield* this.wait(1.1);
+      this.said = null; this.say([[got ? 'MAP 1 SURVIVED' : 'LEFT BEHIND', 78, got ? '#f2c14e' : '#ff3a22'], [`${time}   caught ${this.deaths} time${this.deaths === 1 ? '' : 's'}`, 42], [left.length && got ? `left behind: ${left.join(', ')}` : 'he knows your name now', 42, '#ff3a22']], 7); yield* this.wait(8); this.begin(); }).call(this));
   }
   // ---- JUMP SCARES
   scare(name) {
-    if (!name) { if (!this.bag.length) this.bag = shuffle(['Lunge', 'Drop', 'Behind', 'Runner', 'Blackout', 'Bang', 'Lunge', 'Drop', 'Blackout']); name = this.bag.pop(); if (name === this.lastScare && this.bag.length) { this.bag.unshift(name); name = this.bag.pop(); } this.lastScare = name; } this.gone(this.noel); this.nextScare = this.t + rand(21, 46) - this.notes * 3; this.run(this['s' + name]());
+    if (!name) { if (!this.bag.length) this.bag = shuffle(['Lunge', 'Drop', 'Behind', 'Runner', 'Blackout', 'Bang', 'Lunge', 'Drop', 'Blackout', ...(this.friends.playing.length ? [] : ['Mimic'])]); name = this.bag.pop(); if ((name === this.lastScare || (name === 'Mimic' && this.t < this.start + 60)) && this.bag.length) { this.bag.unshift(name); name = this.bag.pop(); } this.lastScare = name; } this.gone(this.noel); this.nextScare = this.t + rand(21, 46) - this.notes * 3; this.run(this['s' + name]());
   }
   *sLunge() {   // out of the dark, straight at you
     const p = this.place(9, 12, 0.13, true) || this.place(7, 12, 0.3, true); if (!p) return yield* this.sDrop(); const g = this.ghost; g.show(p.x, p.z, this.faceTo(p, this.me)); g.bulbs = 0; g.leanGoal = 0.3; if (Math.random() < 0.6) play('riser', { bus: 'scare', vol: 0.7 }); else this.loops.wind?.gain(0.1, 0.3); yield* this.wait(1.15); g.bulbs = 1; g.jawGoal = 1; g.reachGoal = 1; g.leanGoal = 0.9; g.legGoal = 1.1; this.loud(pick(['scream0', 'scream1']), 1, { at: g.headPos(), ref: 12 }); let t = 0, d = 9;
@@ -164,6 +227,24 @@ export class Game {
   *sBang() { const a = rand(6.28), p = this.me.clone().add(new V3(Math.cos(a) * 2.5, 1, Math.sin(a) * 2.5)); this.loud('crack', 1, { at: p, ref: 5 }); this.loud('boom', 0.55); yield* this.wait(0.35); play('crows', { at: p.add(new V3(0, 5, 0)), vol: 1.3, ref: 6 }); yield* this.wait(1.5); if (Math.random() < 0.5) yield* this.sBehind(); }
   *sLog() { const g = this.ghost, e = this.f.logEnds.slice().sort((a, b) => b.clone().sub(this.me).normalize().dot(this.fwd) - a.clone().sub(this.me).normalize().dot(this.fwd))[0]; if (this.me.distanceTo(e) > 6.5) return; this.seen.log = 1; g.show(e.x, e.z, 0); g.bulbs = 1; g.jawGoal = 1; g.shake = 0.5; this.loud('scream0', 1, { at: e, ref: 10 }); this.loud('boom', 0.7); let t = 0; while (t < 1.1) { g.headAt = e.clone(); const v = this.me.clone().sub(e); g.yaw = Math.atan2(-v.x, -v.z); t += yield; } g.hide(); g.shake = 0; }
   *sWell() { const g = this.ghost, w = this.f.well, me = this.me; g.show(w.x, w.z, 0); g.bulbs = 1; g.jawGoal = 1; g.shake = 0.6; this.loud('scream2', 1, { at: w, ref: 9 }); this.loud('boom', 0.8); let t = 0; while (t < 1.2) { const y = t < 0.15 ? t / 0.15 : t > 1 ? (1.2 - t) / 0.2 : 1; g.headAt = w.clone().add(new V3(0, lerp(-0.9, 0.75, y), 0)); const v = headWorld().sub(w); g.yaw = Math.atan2(-v.x, -v.z); t += yield; } g.hide(); g.shake = 0; }
+  // THE COPIES: everything stops. Everyone you're with is standing round you, saying the last thing they said. Then they come for you.
+  *sMimic() {
+    const F = this.friends, real = F.playing.filter(p => !p.dead && !p.out); this.frozen = true; gorilla.velocity.set(0, 0, 0); F.held = true; F.hush(true); play('pop', { bus: 'scare', vol: 1 }); this.headGoal = 0; this.setMood('dark', 16); for (const k of ['wind', 'drone']) this.loops[k]?.gain(0, 0.15); this.msg.hide(); this.said = null;
+    const cast = this.cast = real.length ? real.map(p => ({ ape: p.ape, clip: p.mouth.muted ? null : p.mouth.memory.clip() })) : [0, 1, 2].map(i => { const ape = this.copies[i] ||= new Ape(this.scene, this.skin); ape.show(false); return { ape, clip: i ? null : mic.memory.clip() }; });   // (alone? then they're all you)
+    yield* this.wait(0.6); const me = headWorld(), f = forward(true), base = Math.atan2(f.x, f.z), n = cast.length, wide = Math.min(walk.on ? 1.5 * Math.atan(Math.tan(0.66) * innerWidth / innerHeight) : 2.7, 0.75 * (n - 1));   // (all of them where you can see them)
+   
+    cast.forEach((c, i) => { const a = base + (n === 1 ? 0.12 : (i / (n - 1) - 0.5) * wide); let r = 3.3 + (i % 2) * 0.5; for (; r > 1.3; r -= 0.25) { const x = me.x + Math.sin(a) * r, z = me.z + Math.cos(a) * r, p = new V3(x, groundAt(x, z), z); if (Math.abs(p.y + 0.6 - me.y) > 1.6) p.y = me.y - 0.62; c.at = p; if (!closest(p.clone().add(new V3(0, 0.55, 0)), 0.3) && this.clear(me, p.clone().add(new V3(0, 0.62, 0)))) break; } c.from = new V3(rand(-9, 9), 0.5, rand(-9, 9)).add(c.at); c.look = c.from.clone(); c.yaw = this.faceTo(c.at, c.from); c.ape.quiet = true; c.ape.wear('calm'); c.ape.show(true); c.tilt = 0; });
+    const hold = (dt, t) => { const h = headWorld(); for (const c of cast) c.ape.stand(c.at, c.look, dt, { tilt: c.tilt, yaw: c.yaw, t: t || 0 }); return h; }; hold(0.02); this.headGoal = 1; this.head = 1; this.setMood('grey', 60);
+    let t = 0; while (t < 1.15) { t += yield; hold(0.02); } play('creak', { at: cast[0].at, vol: 1.1, ref: 4, rate: 1.5 }); t = 0; while (t < 0.5) { const dt = yield; t += dt; for (const c of cast) c.look.lerp(headWorld(), 1 - Math.exp(-16 * dt)); hold(dt); }   // they were all looking somewhere else
+    cast.forEach((c, i) => { const at = c.at.clone().add(new V3(0, 0.62, 0)); c.wait = i * 0.32; if (c.clip) c.v = speak(c.clip, at, { rate: 0.95, wait: c.wait }); else { c.v = null; play(pick(['whisper', 'giggle']), { at, vol: 1.3, ref: 2.5, rate: 0.85 + i * 0.06, wait: c.wait, bus: 'scare' }); } });
+    const secs = clamp(Math.max(...cast.map(c => c.wait + (c.v ? c.v.secs : 2.4))), 2.4, 6.4); t = 0; let sour = false;
+    while (t < secs) { const dt = yield; t += dt; const h = headWorld(); for (const c of cast) { c.look.copy(h); const on = t > c.wait && t < c.wait + (c.v ? c.v.secs : 2.4); c.ape.wear(t > secs * 0.72 ? 'evil' : on && Math.sin(t * 19 + c.wait * 9) > -0.2 ? 'talk' : 'calm'); c.tilt = t > secs * 0.72 ? rand(-0.05, 0.05) : 0; } if (!sour && t > secs * 0.72) { sour = true; for (const c of cast) c.v?.droop(0.45, secs * 0.28); play('riser', { bus: 'scare', vol: 0.5 }); } hold(dt); }
+    for (const c of cast) c.v?.stop(); t = 0; play('crack', { bus: 'scare', vol: 0.9 }); cast.forEach((c, i) => { c.tilt = (i % 2 ? 1 : -1) * 0.6; }); while (t < 0.5) { const dt = yield; t += dt; for (const c of cast) c.look.copy(headWorld()); hold(dt); }
+    this.loud('scream0', 1); this.loud('scream1', 0.8, { wait: 0.14 }); this.loud('boom', 1); t = 0; const end = 0.3 + Math.min(n - 1, 5) * 0.13 + 0.55;
+    while (t < end) { const dt = yield; t += dt; const h = headWorld(), F2 = forward(), R = new V3(-F2.z, 0, F2.x).normalize(); cast.forEach((c, i) => { const s = Math.min(1, Math.max(0, t - Math.min(i, 5) * 0.13) / 0.3), from = c.at.clone().add(new V3(0, 0.62, 0)), side = i === 0 ? 0 : (i % 2 ? 1 : -1) * (0.26 + Math.floor((i - 1) / 2) * 0.24), to = h.clone().addScaledVector(F2, 0.42 + Math.min(i, 3) * 0.07).addScaledVector(R, side).add(new V3(0, i ? 0.06 * (i % 3) : -0.01, 0)), at = from.lerp(to, s * s).add(new V3(0, Math.sin(s * Math.PI) * 0.5, 0)); if (s >= 1) at.add(new V3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(0.016)); const d = h.clone().sub(at).normalize(), yaw = Math.atan2(-d.x, -d.z), hq = new Q().setFromEuler(new THREE.Euler(Math.asin(clamp(d.y, -1, 1)), yaw, c.tilt * (1 - s * 0.6) + rand(-1, 1) * 0.05 * s, 'YXZ')), r = new V3(Math.cos(yaw), 0, -Math.sin(yaw)); c.ape.pose(at, hq, [-1, 1].map(q => at.clone().addScaledVector(d, 0.2 + s * 0.12).addScaledVector(r, q * 0.27).add(new V3(0, 0.02 + (1 - s) * 0.2, 0))), [-1, 1].map(q => new Q().setFromEuler(new THREE.Euler(0.9, yaw + q * 0.3, 0, 'YXZ'))), dt, yaw); }); }
+    this.veil.a = 1; this.veil.to(1, 30); this.unmimic(); yield* this.wait(0.5); this.setMood('calm', 99); this.veil.to(0, 2.2);
+  }
+  unmimic() { const F = this.friends; for (const c of this.cast) { c.v?.stop(); c.ape.quiet = false; c.ape.wear('calm'); } for (const a of this.copies) a.show(false); this.cast = null; F.held = false; F.hush(false); this.frozen = false; this.headGoal = 1; this.loops.wind?.gain(0.9, 1.5); this.loops.drone?.gain(0.4, 2); }
   prox(me) {   // things that happen in certain places, once a night
     if (this.phase !== 'calm' || this.co || this.reading > this.t || this.t - this.lastLoud < 7) return; const w = this.f.well; if (!this.seen.well && me.distanceTo(w) < 2.2) { this.seen.well = 1; this.gone(this.noel); this.run(this.sWell()); }
     const s = this.f.swings[0].position; if (!this.seen.swing && Math.hypot(me.x - s.x, me.z - s.z) < 6.5) { this.seen.swing = 1; play('giggle', { at: s, vol: 1, ref: 4 }); this.nextScare = Math.min(this.nextScare, this.t + rand(4, 9)); }

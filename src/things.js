@@ -1,35 +1,22 @@
 // Your arms, the lanterns with their notes, words in the air, the snow, and the small ones that run past.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { V3, Q, UP, clamp, lerp, smooth, damp, deltaAngle, rng, rand, lookBasis } from './util.js';
 import { mat, finish, canvas, G, GRADE } from './gfx.js';
 import { Buf, M, box, tube, blob } from './build.js';
 import { groundAt } from './forest.js';
 import { gorilla, headWorld, headWorldQ, handWorldQ, gripOf, walk } from './locomotion.js';
-const DN = new V3(0, -1, 0);
-const span = (m, a, b) => { const v = b.clone().sub(a), l = v.length() || 1e-4; m.position.copy(a); m.quaternion.setFromUnitVectors(DN, v.divideScalar(l)); m.scale.set(1, l, 1); };
-export function elbow(a, b, half, pole) { const d = b.clone().sub(a), L = d.length() || 1e-4, h = Math.sqrt(Math.max(0, half * half - L * L / 4)); return a.clone().addScaledVector(d, 0.5).addScaledVector(pole.clone().addScaledVector(d, -pole.dot(d) / (L * L)).normalize(), h); }
-
-// ---- YOU: two long arms in birch-bark fur (no legs, of course). NOEL's four letters fill in on the back of your left hand.
+import { Ape, span, elbow } from './ape.js';
+// ---- YOU: see ape.js. NOEL's four letters fill in on the back of your left hand.
 const armSeg = (r0, r1, seed) => { const b = new Buf(); tube(b, [new V3(), new V3(0, -0.3, 0), new V3(0, -0.75, 0), new V3(0, -1, 0)], [r0, lerp(r0, r1, 0.2) * 1.15, r1 * 1.05, r1], 7, { jag: 0.16, seed, uv: [2, 1.4] }); return b.geometry(); };
-function handGeo(s) {   // fingers along -Z, palm down, thumb on the inside
-  const b = new Buf(), dark = [0.42, 0.38, 0.38]; tube(b, [new V3(0, 0, 0.07), new V3(0, 0.006, 0), new V3(0, 0.004, -0.075)], [0.036, 0.05, 0.046], 6, { jag: 0.1, seed: 3, uv: [1, 3] });
-  for (let i = 0; i < 4; i++) { const x = (i - 1.5) * 0.026, l = 0.085 - Math.abs(i - 1.4) * 0.012; tube(b, [new V3(x, 0.006, -0.06), new V3(x * 1.35, 0.012, -0.075 - l * 0.45), new V3(x * 1.5, -0.008, -0.075 - l)], [0.0165, 0.015, 0.009], 5, { col: [0.9, 0.9, 0.9], col2: dark, jag: 0.15, seed: i }); }
-  tube(b, [new V3(-s * 0.035, 0, 0.012), new V3(-s * 0.075, -0.004, -0.02), new V3(-s * 0.09, -0.014, -0.06)], [0.019, 0.016, 0.009], 5, { col2: dark }); return b.geometry();
-}
-export class Arms {
-  constructor(scene, T) {
-    const m = mat({ map: T.birch, vcol: true }); this.root = new THREE.Group(); scene.add(this.root); const add = g => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; this.root.add(o); return o; };
-    this.a = [0, 1].map(i => ({ up: add(armSeg(0.062, 0.05, 1 + i)), low: add(armSeg(0.052, 0.036, 3 + i)), hand: add(handGeo(i ? 1 : -1)) })); this.yaw = 0;
+export class Arms {   // you, as you see yourself: the same body as everybody else, without the head
+  constructor(scene) {
+    this.ape = new Ape(scene, 0, { self: true }); this.root = this.ape.root;
     this.cv = document.createElement('canvas'); this.cv.width = 128; this.cv.height = 48; this.tx = finish(this.cv, false); const p = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.0375), mat({ keep: true, map: this.tx, blend: true, emit: 0.9, fogK: 0 })); p.frustumCulled = false;
-    p.position.set(0, 0.056, -0.02); p.rotation.set(-Math.PI / 2, 0, 0); this.a[0].hand.add(p); this.letters(0);
+    p.position.set(0, 0.049, 0.0); p.rotation.set(-Math.PI / 2, 0, 0); this.ape.a[0].hand.add(p); this.letters(0); this.hand = [new V3(), new V3()]; this.q = [new Q(), new Q()];
   }
-  letters(n) { const g = this.cv.getContext('2d'); g.clearRect(0, 0, 128, 48); g.font = '700 34px "Special Elite", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; [...'NOEL'].forEach((c, i) => { g.fillStyle = i < n ? '#ff3a22' : 'rgba(0,0,0,.28)'; g.fillText(c, 20 + i * 29.5, 26); }); this.tx.needsUpdate = true; }
-  update(dt) {
-    const head = headWorld(), f = new V3(0, 0, -1).applyQuaternion(headWorldQ()); if (Math.hypot(f.x, f.z) > 0.25) this.yaw += deltaAngle(this.yaw, Math.atan2(-f.x, -f.z)) * (1 - Math.exp(-9 * dt)); if (walk.on) this.yaw = walk.bodyYaw;
-    const R = new V3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)), F = new V3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-    for (const i of [0, 1]) { const s = i ? 1 : -1, a = this.a[i], q = handWorldQ(i).multiply(gripOf(i)), sh = head.clone().addScaledVector(R, s * 0.165).addScaledVector(F, -0.07); sh.y -= 0.2; const h = (i ? gorilla.lastRight : gorilla.lastLeft).clone(), w = h.clone().add(new V3(0, 0, 0.065).applyQuaternion(q));
-      a.hand.position.copy(h); a.hand.quaternion.copy(q); const L = w.distanceTo(sh), e = elbow(sh, w, Math.max(0.34, L * 0.505), new V3(0, -0.55, 0).addScaledVector(R, s * 0.7).addScaledVector(F, -0.6)); span(a.up, sh, e); span(a.low, e, w); }
-  }
+  look(i) { this.ape.look(i); }
+  letters(n) { const g = this.cv.getContext('2d'); g.clearRect(0, 0, 128, 48); g.font = '700 34px "Special Elite", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; [...'NOEL'].forEach((c, i) => { g.lineWidth = 5; g.strokeStyle = i < n ? 'rgba(20,0,0,.9)' : 'rgba(0,0,0,.35)'; g.strokeText(c, 20 + i * 29.5, 26); g.fillStyle = i < n ? '#ff3a22' : 'rgba(228,217,187,.45)'; g.fillText(c, 20 + i * 29.5, 26); }); this.tx.needsUpdate = true; }
+  update(dt) { for (const i of [0, 1]) { this.q[i].copy(handWorldQ(i)).multiply(gripOf(i)); this.hand[i].copy(i ? gorilla.lastRight : gorilla.lastLeft); } this.ape.pose(headWorld(), headWorldQ(), this.hand, this.q, dt, walk.on ? walk.bodyYaw : undefined); }
 }
 // ---- A LANTERN and its note
 const NOTES = [

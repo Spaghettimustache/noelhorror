@@ -1,6 +1,6 @@
 // ===== Gorilla movement: no walking stick, you run on your hands. This is the GorillaLocomotion port from Gilla WebXR
 // (after Another Axiom's GorillaLocomotion.Player), with the same feel settings. Push off the ground, trunks and branches.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { V3, Q, UP, DOWN, clamp, deltaAngle, lookBasis } from './util.js';
 import { closest, raycast, sphereCast } from './physics.js';
 
@@ -150,7 +150,7 @@ export function walkStep(dt, time) {
   }
   unstick(dt); animateArms(dt, time, grounded);
 }
-const REACH = 0.62;
+const REACH = 0.8;
 function animateArms(dt, time, grounded) {   // each hand plants, pushes back under you, lifts and swings ahead
   const head = headWorld(), v = gorilla.velocity, hv = new V3(v.x, 0, v.z), speed = hv.length(); walk.bodyYaw += deltaAngle(walk.bodyYaw, walk.yaw) * Math.min(1, dt * 8);
   const F = new V3(-Math.sin(walk.bodyYaw), 0, -Math.cos(walk.bodyYaw)), R = new V3(Math.cos(walk.bodyYaw), 0, -Math.sin(walk.bodyYaw)), going = grounded && speed > 0.08, stride = 0.55 + Math.min(speed, 3.5) * 0.14;
@@ -159,9 +159,9 @@ function animateArms(dt, time, grounded) {   // each hand plants, pushes back un
   for (const i of [0, 1]) {
     const side = i ? 1 : -1, ph = walk.phase + (i ? Math.PI : 0), sh = head.clone().addScaledVector(R, side * 0.16).addScaledVector(F, -0.05); sh.y -= 0.23; let p;
     if (grounded || time > walk.air + 0.6) {
-      const lift = Math.max(0, Math.cos(ph)) * (0.07 + Math.min(speed, 3.5) * 0.03) * walk.moving; p = sh.clone().addScaledVector(R, side * 0.06).addScaledVector(F, REACH * 0.42).addScaledVector(dir, Math.sin(ph) * stride / Math.PI * walk.moving);
+      const lift = Math.max(0, Math.cos(ph)) * (0.07 + Math.min(speed, 3.5) * 0.03) * walk.moving; p = sh.clone().addScaledVector(R, side * 0.06).addScaledVector(F, 0.47).addScaledVector(dir, Math.sin(ph) * stride / Math.PI * walk.moving);
       const hit = raycast(new V3(p.x, head.y + 0.1, p.z), DOWN, walk.head + 0.9); p.y = (hit ? hit.point.y : head.y - walk.head) + 0.035 + lift; if (lift < 0.004 && walk.lift[i] >= 0.004 && going && gorilla.onTouch) gorilla.onTouch(i, p.clone(), hit ? hit.surf : 0, speed); walk.lift[i] = lift;
-    } else { p = sh.clone().addScaledVector(F, REACH * 0.6).addScaledVector(R, side * 0.1); p.y -= 0.12; walk.lift[i] = 1; }
+    } else { p = sh.clone().addScaledVector(F, 0.42).addScaledVector(R, side * 0.1); p.y -= 0.12; walk.lift[i] = 1; }
     const arm = p.clone().sub(sh); if (arm.length() > REACH) p.copy(sh).add(arm.setLength(REACH));
     walk.hand[i] = walk.hand[i] ? walk.hand[i].lerp(p, 1 - Math.exp(-dt * 22)) : p.clone(); (i ? gorilla.lastRight : gorilla.lastLeft).copy(walk.hand[i]);
     pose.hand[i].copy(walk.hand[i]).sub(rig.position); pose.handQ[i].copy(lookBasis(F.clone().add(new V3(0, -0.3, 0)), UP)).multiply(gripOf(i).clone().invert());

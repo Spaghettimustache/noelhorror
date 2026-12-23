@@ -1,6 +1,6 @@
 # NOEL
 
-A VR horror game with Gorilla Tag movement, made for the Quest browser. It also plays on a computer or a phone.
+A VR horror game with Gorilla Tag movement, for you alone or up to 8 friends in a room. It runs in the browser: Quest, computer, iPad and phone, all in the same room.
 
 **Map 1: The Woods.** You wake up at a camp at night. Four yellow lanterns are burning somewhere in the trees, and each has a note.
 Take all four and the door in the big dead tree opens. The notes tell you how to stay alive. The red lights are not lanterns.
@@ -11,18 +11,40 @@ Take all four and the door in the big dead tree opens. The notes tell you how to
 |---|---|---|
 | **VR** | Push off the ground, trunks and branches with your hands. Right stick turns. | Touch it |
 | **Computer** | WASD, Shift to run, Space to jump, mouse to look | E or click |
-| **Phone** | Stick on the left, drag to look, Jump button | Tap the button |
+| **iPad, iPhone, Android** | Stick on the left, drag to look, Jump button | Tap the button |
 
-It's loud and it has sudden faces and bright flashes. There's a scare volume slider on the first screen.
+It's loud and it has sudden faces and bright flashes. There's a scare volume slider before you start.
 
-## Put it online
+## Playing with friends
 
-It's a plain website with no build step. A headset needs an `https://` address:
+1. Everybody opens the same address and types the same **room code**. Any code works: the first one in makes the room. **Invite** gives you a link with the code already in it.
+2. **Turn on your mic** if you want to talk. You hear people from where they're standing. Press X (left controller), M, or the Mic button to mute yourself. You can mute other people in the list.
+3. You share the notes and he hunts whoever is nearest. Everybody has to get through the door: 25 seconds after the first one is out, it shuts.
 
-- **GitHub Pages:** Settings > Pages > Deploy from a branch > pick the branch and `/ (root)` > Save.
-- **Vercel:** import the repo, Framework Preset **Other**, no build command.
+Sometimes everything freezes, your friends are standing round you, and they repeat the last five seconds they really said.
+That recording only exists in the memory of the headset or phone it's played on. The server passes voices on and keeps nothing.
 
-To run it on your own computer: `python3 -m http.server` in this folder, then open `http://localhost:8000`.
+## Adding a server
+
+Room codes need a server, and `server/host.js` is one. It also hands out the game itself, so its address is the only one anybody needs.
+On [Render](https://render.com) (free):
+
+1. Sign in with GitHub, press **New**, then **Blueprint**, and connect this repo.
+2. Give it a name and pick the branch the game is on. It finds `render.yaml` and fills in the rest.
+3. Press **Deploy Blueprint** and wait until the service says **Live**.
+4. Open its `onrender.com` address. That's the game. Send it to your friends.
+
+A free server falls asleep after 15 minutes without players and takes about a minute to wake up.
+
+**More servers:** do the same again, or let a friend do it with their own copy. Then either
+
+- in the game press **Server**, paste the address and press **Add** (only on that device), or
+- add a line to `servers.js` (for everybody who plays).
+
+**On your own computer:** `node server/host.js`, then open `http://localhost:8787`. Nothing to install except Node.
+A headset, and anybody's mic, needs an `https://` address, so use Render for those.
+
+GitHub Pages and Vercel can show the game too, but they can't run rooms: put your Render server in `servers.js` if you use them.
 
 ## What's where
 
@@ -32,12 +54,15 @@ To run it on your own computer: `python3 -m http.server` in this folder, then op
 | `src/forest.js` | The map: ground, trees, the eight places a lantern can be |
 | `src/noel.js` | Noel himself: how he's built and how he moves |
 | `src/game.js` | The rules: hunts, jump scares, notes, the ending. Timings and speeds are here |
+| `src/ape.js` | The players: body, three-fingered hands, faces, skins |
+| `src/friends.js`, `server/host.js` | Rooms: who's there, where they are, and whose game decides what Noel does |
+| `src/voice.js`, `src/voice-worklet.js` | Talking, and remembering the last five seconds |
 | `src/things.js` | Your arms, lanterns, notes, snow, sky |
 | `src/gfx.js` | Textures and the look (this is what turns the world grey or red) |
 | `src/audio.js`, `audio/` | Sound. `node tools/make-sounds.mjs` makes every file again from scratch |
 
 Add `?debug` to the address to get `NOEL` in the browser console: `NOEL.game.scare('Lunge')`
-(or `Drop`, `Behind`, `Runner`, `Blackout`, `Bang`) sets one off, and `NOEL.game.spot()` starts a hunt.
+(or `Drop`, `Behind`, `Runner`, `Blackout`, `Bang`, `Mimic`) sets one off, and `NOEL.game.tell('spot', { x: 0, z: 10 })` starts a hunt.
 
 Everything in the game is drawn or synthesised by its own code. Libraries: [three.js](https://threejs.org) and
 [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (both MIT). Fonts: Special Elite and Reenie Beanie.

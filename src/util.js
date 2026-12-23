@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 export const V3 = THREE.Vector3, Q = THREE.Quaternion;
 export const UP = new V3(0, 1, 0), DOWN = new V3(0, -1, 0);
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));

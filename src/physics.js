@@ -1,7 +1,7 @@
 // The solid world: one bounding-volume tree over every solid triangle, and the three questions the movement asks it.
 // (closest / raycast / sphereCast as in Gilla WebXR, on one tree instead of streamed cells)
-import * as THREE from 'three';
-import { MeshBVH } from 'three-mesh-bvh';
+import * as THREE from '../vendor/three.module.min.js';
+import { MeshBVH } from '../vendor/three-mesh-bvh.js';
 import { V3 } from './util.js';
 export const SURF = { SNOW: 0, WOOD: 1, STONE: 2, ICE: 3 };
 const pos = [], slips = [], surfs = [];

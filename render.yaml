@@ -1,0 +1,10 @@
+# Render reads this file and sets the server up by itself (free plan). See "Playing with friends" in the README.
+services:
+  - type: web
+    name: noel
+    runtime: node
+    plan: free
+    buildCommand: echo nothing to build
+    startCommand: node server/host.js
+    healthCheckPath: /noel
+    autoDeploy: true

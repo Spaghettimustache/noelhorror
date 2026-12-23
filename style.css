@@ -5,23 +5,52 @@
 [hidden] { display: none !important; }
 html, body { height: 100%; overflow: hidden; background: var(--night); color: var(--paper); font: 16px/1.45 "Special Elite", "Courier New", monospace; user-select: none; -webkit-user-select: none; touch-action: none; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-/* The title is the four letters hanging in the tree, so the page leaves them the top of the screen. */
-#menu { position: fixed; inset: auto 0 0 0; padding: 72px 20px calc(18px + env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 12px; text-align: center; background: linear-gradient(transparent, rgba(5, 7, 12, .88) 38%); }
+/* The title is the four letters hanging in the tree. On a wide screen the page keeps to the left of them, on a tall one below. */
+#menu { position: fixed; inset: 0 auto 0 0; width: min(430px, 46vw); padding: calc(24px + env(safe-area-inset-top)) 28px calc(24px + env(safe-area-inset-bottom)) calc(28px + env(safe-area-inset-left)); display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; background: linear-gradient(90deg, rgba(5, 7, 12, .93) 86%, transparent); }
 #menu h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-#line { font-size: 19px; text-wrap: balance; }
-#go { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-.tag { font: inherit; font-size: 18px; color: var(--ink); background: var(--paper); border: 0; border-radius: 2px; padding: 14px 24px 11px; min-height: 48px; cursor: pointer; }
-.tag:hover { background: var(--bulb); }
+#menu section { margin: auto 0; display: grid; gap: 18px; }
+#menu label, #menu h2 { font-size: 17px; font-weight: 400; }
+#menu h2 { font-size: 26px; }
+.small { font-size: 14px; color: #c3baa3; text-wrap: pretty; }
+.pair { display: flex; gap: 10px; margin: 6px 0 8px; }
+.row, #go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+input:not([type=range]) { font: inherit; font-size: 18px; color: var(--paper); background: #12151d; border: 1px solid #565a64; border-radius: 2px; padding: 11px 12px 8px; min-height: 48px; width: 100%; min-width: 0; user-select: text; -webkit-user-select: text; }
+input::placeholder { color: #6f727b; }
+#code { font-size: 30px; padding: 8px 12px 3px; text-transform: uppercase; letter-spacing: .12em; color: var(--bulb); }
+.tag { font: inherit; font-size: 18px; color: var(--ink); background: var(--paper); border: 0; border-radius: 2px; padding: 14px 22px 11px; min-height: 48px; cursor: pointer; white-space: nowrap; }
+.tag.thin { font-size: 16px; padding: 12px 16px 9px; min-height: 44px; }
+.tag.red { background: var(--red); color: #160302; }
+.link { font: inherit; font-size: 15px; color: var(--bulb); background: none; border: 0; padding: 8px 0; min-height: 40px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; }
+.small .link { font-size: 14px; }
+@media (hover: hover) { .tag:hover { background: var(--bulb); } .tag.red:hover { background: #ff6a52; } }
 .tag:active { transform: translateY(1px); }
 .tag:disabled { background: #3a3a3c; color: #a9a59a; cursor: default; }
-#vr { background: var(--red); color: #160302; }
-#vr:hover { background: #ff6a52; }
 :focus-visible { outline: 3px solid var(--bulb); outline-offset: 3px; }
-#opts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; font-size: 15px; }
-#opts label { display: flex; align-items: center; gap: 10px; min-height: 40px; }
-#vol { accent-color: var(--red); width: 130px; }
-select { font: inherit; color: var(--paper); background: #171a22; border: 1px solid #4a4d56; border-radius: 2px; padding: 8px 8px 6px; }
-#warn { font-size: 14px; color: #bdb49c; max-width: 52ch; text-wrap: pretty; }
+#you { display: grid; gap: 6px; }
+#skins { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+#skins button { padding: 0; border: 0; background: #12151d; border-radius: 2px; aspect-ratio: 34 / 39; cursor: pointer; opacity: .62; }
+#skins button[aria-checked=true] { opacity: 1; outline: 3px solid var(--bulb); outline-offset: 0; }
+#skins canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; border-radius: 2px; }
+#status:empty, #addNote:empty { display: none; }
+.bad { color: #ff8a75; }
+#big { font-size: 46px; line-height: 1.1; letter-spacing: .1em; color: var(--bulb); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+#who { list-style: none; padding: 0; margin: 8px 0 14px; display: grid; gap: 2px; font-size: 17px; }
+#who li { display: flex; align-items: baseline; gap: 12px; min-height: 30px; }
+#who small { color: #a9a18c; font-size: 14px; }
+#who .link { min-height: 30px; padding: 0; font-size: 14px; }
+summary { cursor: pointer; font-size: 16px; min-height: 44px; padding-top: 12px; color: var(--bulb); }
+#servers ol { padding-left: 20px; display: grid; gap: 6px; margin: 4px 0 10px; }
+#line { font-size: 17px; text-wrap: pretty; }
+#line:empty { display: none; }
+#opts { display: grid; gap: 4px; }
+#opts label { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 16px; }
+#vol { accent-color: var(--red); width: 150px; min-width: 0; }
+select { font: inherit; color: var(--paper); background: #12151d; border: 1px solid #565a64; border-radius: 2px; padding: 9px 8px 6px; }
+#list { display: grid; gap: 8px; }
+#list > div { display: flex; align-items: center; gap: 12px; }
+#list button.pick { flex: 1; min-width: 0; font: inherit; text-align: left; color: var(--paper); background: #12151d; border: 1px solid #565a64; border-radius: 2px; padding: 11px 12px 8px; min-height: 56px; cursor: pointer; }
+#list button.pick[aria-checked=true] { border-color: var(--bulb); box-shadow: inset 0 0 0 1px var(--bulb); }
+#list small { display: block; color: #a9a18c; overflow-wrap: anywhere; }
 #hud { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 0; right: 0; display: flex; justify-content: center; gap: 12px; font-size: 26px; pointer-events: none; text-shadow: 0 0 5px #000, 0 0 2px #000; }
 #hud span { color: rgba(228, 217, 187, .28); transition: color .8s; }
 #hud .on { color: var(--red); }
@@ -30,4 +59,12 @@ select { font: inherit; color: var(--paper); background: #171a22; border: 1px so
 #stick { position: fixed; left: calc(24px + env(safe-area-inset-left)); bottom: calc(26px + env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%; border: 2px solid rgba(228, 217, 187, .3); touch-action: none; }
 #stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: rgba(228, 217, 187, .4); }
 #jump { position: fixed; right: calc(28px + env(safe-area-inset-right)); bottom: calc(44px + env(safe-area-inset-bottom)); width: 86px; height: 86px; border-radius: 50%; border: 2px solid rgba(228, 217, 187, .3); background: rgba(20, 22, 28, .35); color: var(--paper); font: inherit; }
-@media (max-height: 460px) { #menu { gap: 6px; padding-top: 30px; } #line { display: none; } #warn { font-size: 12px; } .tag { padding: 10px 18px 7px; min-height: 42px; } }
+
+#corner { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); display: flex; gap: 8px; }
+#corner button { font: inherit; font-size: 15px; color: var(--paper); background: rgba(20, 22, 28, .5); border: 1px solid rgba(228, 217, 187, .35); border-radius: 2px; min-height: 44px; padding: 10px 14px 7px; }
+#mute.off { color: #ff8a75; }
+@media (max-aspect-ratio: 1/1) {
+  #menu { inset: auto 0 0 0; width: auto; max-height: 66%; padding: 64px calc(20px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left)); background: linear-gradient(transparent, rgba(5, 7, 12, .93) 64px); }
+  #menu section { gap: 14px; width: 100%; max-width: 480px; margin: auto; }
+}
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) { #menu { width: min(430px, 56vw); padding-top: 14px; padding-bottom: 14px; } #menu section { gap: 11px; } #hud { font-size: 20px; } #jump { bottom: calc(26px + env(safe-area-inset-bottom)); } #stick { bottom: calc(16px + env(safe-area-inset-bottom)); } }

@@ -5,30 +5,61 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#05070c">
   <title>NOEL</title>
-  <meta name="claude:search" content="A 3D horror game set in a snowy forest at night, with Gorilla Tag style arm movement in VR and walking on a computer or phone. You find four yellow lanterns, take the note from each and escape through the door in a big dead tree while a tall antlered monster hunts you. Dark, red and full of jump scares, like a VR gorilla horror fangame.">
+  <meta name="claude:search" content="A 3D horror game set in a snowy forest at night, with Gorilla Tag style arm movement in VR and walking on a computer or phone. You play alone or type a room code to play with friends and talk to them. You find four yellow lanterns, take the note from each and escape through the door in a big dead tree while a tall antlered monster hunts you. Dark, red and full of jump scares, like a VR gorilla horror fangame.">
   <meta name="description" content="A VR horror game with gorilla movement. Four lanterns, four notes, one door. Don't follow the red lights.">
+  <link rel="manifest" href="app.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="NOEL">
   <link rel="stylesheet" href="style.css">
-  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three-mesh-bvh":"./vendor/three-mesh-bvh.js"}}</script>
 </head>
 <body>
 <canvas id="view"></canvas>
 <main id="menu">
   <h1>NOEL</h1>
-  <p id="line">Four lanterns. Four notes. One door.</p>
-  <div id="go">
-    <button id="vr" class="tag" hidden>Enter VR</button>
-    <button id="flat" class="tag" disabled>Waking up&hellip;</button>
-  </div>
-  <div id="opts">
-    <label>Scare volume <input id="vol" type="range" min="0.2" max="1" step="0.05" value="1"></label>
-    <label id="turnRow">VR turning <select id="turn"><option value="45">Snap 45&deg;</option><option value="30">Snap 30&deg;</option><option value="90">Snap 90&deg;</option><option value="0">Smooth</option></select></label>
-  </div>
-  <p id="warn">Very loud screams, sudden faces and a few bright flashes. Turn your headphones down first.</p>
+  <section id="lobby">
+    <form id="join">
+      <label for="code">Room code</label>
+      <div class="pair"><input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="CODE"><button id="enter" class="tag red" disabled>Join</button></div>
+      <p class="small">Type the same code as your friends. <button type="button" id="dice" class="link">Make one up</button></p>
+    </form>
+    <div id="you">
+      <label for="name">Your name</label>
+      <input id="name" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <div id="skins" role="radiogroup" aria-label="Your skin"></div>
+    </div>
+    <div class="row"><button id="alone" class="tag">Play alone</button><button id="server" class="link"></button></div>
+    <p id="status" class="small" role="status"></p>
+  </section>
+  <section id="ready" hidden>
+    <div id="room"><p class="small">Room code</p><p id="big"></p><ul id="who"></ul><div class="row"><button id="mic" class="tag thin">Turn on your mic</button><button id="invite" class="tag thin">Invite</button></div></div>
+    <p id="line"></p>
+    <div id="go"><button id="vr" class="tag red" hidden>Enter VR</button><button id="flat" class="tag" disabled>Waking up&hellip;</button></div>
+    <div id="opts">
+      <label>Scare volume <input id="vol" type="range" min="0.2" max="1" step="0.05" value="1"></label>
+      <label id="turnRow">VR turning <select id="turn"><option value="45">Snap 45&deg;</option><option value="30">Snap 30&deg;</option><option value="90">Snap 90&deg;</option><option value="0">Smooth</option></select></label>
+    </div>
+    <p id="warn" class="small">Very loud screams, sudden faces and a few bright flashes. Turn your headphones down first.</p>
+    <button id="back" class="link">Back</button>
+  </section>
+  <section id="servers" hidden>
+    <h2>Servers</h2>
+    <p class="small">Friends have to be on the same server and use the same code.</p>
+    <div id="list" role="radiogroup" aria-label="Servers"></div>
+    <form id="add"><label for="addr">Add a server</label><div class="pair"><input id="addr" inputmode="url" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="noel-abcd.onrender.com"><button class="tag">Add</button></div><p id="addNote" class="small" role="status"></p></form>
+    <details><summary>How to make your own server</summary><ol class="small"><li>Make a free account on render.com with your GitHub.</li><li>Press New, then Blueprint, and connect your noelhorror repo. Pick the branch the game is on.</li><li>Press Deploy Blueprint.</li><li>Wait until it says Live, then copy the address that ends in onrender.com.</li><li>Send that address to your friends. It is the whole game, so they just open it. Or add it here.</li></ol><p class="small">Free servers fall asleep when nobody plays. The first person waits about a minute.</p></details>
+    <button id="done" class="link">Back</button>
+  </section>
 </main>
 <div id="hud" hidden><span>N</span><span>O</span><span>E</span><span>L</span></div>
 <button id="take" class="tag" hidden>Take the note</button>
 <p id="keys" hidden></p>
+<div id="corner" hidden><button id="mute" hidden>Mic on</button><button id="leave">Leave</button></div>
 <div id="touch" hidden><div id="stick"><i></i></div><button id="jump" aria-label="Jump">Jump</button></div>
+<script src="servers.js"></script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

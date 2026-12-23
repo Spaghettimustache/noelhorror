@@ -1,6 +1,6 @@
 // ===== The look: chunky low-res textures, a torch, a few lanterns, thick fog, and a mood that can drain or bleed the colour
 // out of the whole world at once. It's done in each material (not as a post effect), so it costs a headset nothing extra.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { fbm, vnoise, rng, clamp, lerp, smooth } from './util.js';
 
 export const LIGHTS = 4;

@@ -1,6 +1,6 @@
 // ===== MAP 1: THE WOODS. One big dead tree in the middle with a door in it, a camp where you wake up, and eight places in
 // the trees where a lantern might be burning. (Same woods every time; which four places have the lanterns changes.)
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { V3, UP, rng, fbm, vnoise, smooth, clamp, lerp } from './util.js';
 import { mat, makeTextures, finish, canvas } from './gfx.js';
 import { Buf, M, box, tube, blob } from './build.js';
@@ -110,6 +110,7 @@ export function buildForest(scene) {
     const B = { ...S, m: S.m.clone().multiply(M(-1.75, 0, -2.7, 0, 0.55, 0)) };   // (the sign: off to the left, turned to you)
     for (const x of [-0.75, 0.75]) plank(B, x, 0.55, 0, 0.09, 1.2, 0.09, { rz: x * 0.05 }); plank(B, 0, 0.8, 0, 1.7, 0.85, 0.05);
     text(B, 0, 0.8, 0.055, 1.62, 0.78, 0, [['4 lanterns. 4 notes.', 50], ['then the door in the big tree', 40], ['YELLOW lights are ours', 42, '#f2c14e'], ["don't go to the RED ones", 44, '#ff4a36']]);
+    plank(B, 0, 0.22, 0.01, 1.3, 0.24, 0.05); live.board = B.m.clone().multiply(M(0, 0.22, 0.045));   // (and under it, the room's code)
     block(S.x - 1.75, S.z - 2.7, 0.9); }
 
   const anchors = {};   // where the lantern stands in each place

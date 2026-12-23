@@ -1,5 +1,5 @@
 // Mesh pieces: triangles go into buffers (one per material and map square) and, if they're solid, into the physics too.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { V3, UP, rng } from './util.js';
 const _a = new V3(), _b = new V3(), _c = new V3();
 export class Buf {

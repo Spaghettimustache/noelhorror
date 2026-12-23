@@ -1,25 +1,31 @@
 // NOEL: start-up, headset / keyboard / touch input, and the frame loop.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { V3, clamp } from './util.js';
 import { rig, pose, gorilla, bodyStep, unstick, walk, walkStep, headWorld, headWorldQ, teleport } from './locomotion.js';
 import { buildForest } from './forest.js';
 import { Game } from './game.js';
 import * as audio from './audio.js';
+import { awake, tidy } from './friends.js';
+import { mic } from './voice.js';
+import { SKINS, swatch } from './ape.js';
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), store = { get(k, d) { try { return localStorage.getItem('noel.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('noel.' + k, v); } catch { } } };
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(1); renderer.setClearColor(0x05070c);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(75, 1, 0.04, 90); rig.add(camera); scene.add(rig);
 let game = null, forest = null, mode = 'menu', chunks = [], touch = matchMedia('(pointer: coarse)').matches;
-function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, 760 / Math.min(w, h) , 1.5)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = mode === 'menu' ? 50 : w < h ? 88 : 76; camera.updateProjectionMatrix(); if (game) game.snow.material.uniforms.uH.value = renderer.domElement.height; }
+function resize() {
+  const w = innerWidth, h = innerHeight, m = mode === 'menu'; renderer.setPixelRatio(Math.min(devicePixelRatio, 760 / Math.min(w, h), 1.5)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = m ? 50 : w < h ? 88 : 76; camera.clearViewOffset(); if (m && w > h) camera.setViewOffset(w, h, -Math.min(430, w * 0.46) * 0.46, 0, w, h); camera.updateProjectionMatrix(); if (game) { game.snow.material.uniforms.uH.value = renderer.domElement.height; game.stage = w > h ? new V3(-1.75, 0, 4.2) : new V3(0.95, 0, 4.4); }
+}
 addEventListener('resize', () => { if (!renderer.xr.isPresenting) resize(); });
 
 // ---- the headset
-let snapped = false; const turnBy = () => +$('turn').value;
+let snapped = false, xWas = false; const turnBy = () => +$('turn').value;
 function readXR(frame, dt) {
   const ref = renderer.xr.getReferenceSpace(), vp = frame.getViewerPose(ref); if (vp) { const p = vp.transform.position, o = vp.transform.orientation; pose.head.set(p.x, p.y, p.z); pose.headQ.set(o.x, o.y, o.z, o.w); }
   for (const s of frame.session.inputSources) {
     const i = s.handedness === 'left' ? 0 : s.handedness === 'right' ? 1 : -1; if (i < 0) continue; const sp = s.gripSpace || s.targetRaySpace, ps = sp && frame.getPose(sp, ref); if (ps) { const p = ps.transform.position, o = ps.transform.orientation; pose.hand[i].set(p.x, p.y, p.z); pose.handQ[i].set(o.x, o.y, o.z, o.w); }
+    if (i === 0) { const x = !!s.gamepad?.buttons[4]?.pressed; if (x && !xWas) muteMe(); xWas = x; }
     if (i !== 1 || !s.gamepad || game.frozen) continue; const x = s.gamepad.axes[2] ?? 0, a = turnBy();
     if (a) { if (!snapped && Math.abs(x) > 0.7) { gorilla.turn((x > 0 ? -1 : 1) * a * Math.PI / 180); snapped = true; } else if (Math.abs(x) < 0.3) snapped = false; } else { const o = Math.abs(x) - 0.2; if (o > 0) gorilla.turn(-Math.sign(x) * o / 0.8 * 2.4 * dt); }
   }
@@ -29,13 +35,15 @@ gorilla.onTouch = (i, at, surf, speed) => { if (mode === 'menu') return; audio.t
 
 // ---- keyboard and mouse
 const keys = new Set(), view = $('view'), playing = () => mode === 'flat';
-addEventListener('keydown', e => { if (!playing()) return; keys.add(e.code); if (e.code === 'Space') { walk.jump = true; e.preventDefault(); } if (e.code === 'KeyE' && !e.repeat) game.press = true; });
+addEventListener('keydown', e => { if (!playing()) return; keys.add(e.code); if (e.code === 'Space') { walk.jump = true; e.preventDefault(); } if (e.code === 'KeyE' && !e.repeat) game.press = true; if (e.code === 'KeyM' && !e.repeat) muteMe(); });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 const lock = () => { if (!touch && document.pointerLockElement !== view) { try { view.requestPointerLock()?.catch?.(() => { }); } catch { } } };
 let drag = null; const look = (dx, dy, k) => { walk.yaw -= dx * k; walk.pitch = clamp(walk.pitch - dy * k, -1.45, 1.45); };
 view.addEventListener('mousedown', e => { if (!playing() || touch) return; if (document.pointerLockElement === view) game.press = true; else { drag = [e.clientX, e.clientY]; lock(); } });
 addEventListener('mousemove', e => { if (!playing() || touch) return; if (document.pointerLockElement === view) { if (Math.abs(e.movementX) < 300) look(e.movementX, e.movementY, 0.0024); } else if (drag) { look(e.clientX - drag[0], e.clientY - drag[1], 0.005); drag = [e.clientX, e.clientY]; } }); addEventListener('mouseup', () => { drag = null; });
-// ---- touch: a stick on the left, drag anywhere else to look
+// ---- touch: a stick on the left, drag anywhere else to look. (An iPad can have a keyboard too: it goes by what you used last)
+const useTouch = on => { if (touch === on) return; touch = on; if (mode === 'flat') controls(); }; addEventListener('pointerdown', e => { if (e.pointerType === 'touch') useTouch(true); else if (e.pointerType === 'mouse') useTouch(false); }, true); addEventListener('keydown', e => { if (mode === 'flat' && /^(Key[WASD]|Arrow)/.test(e.code)) useTouch(false); }, true);
+for (const ev of ['gesturestart', 'dblclick', 'contextmenu']) document.addEventListener(ev, e => { if (ev !== 'contextmenu' || mode !== 'menu') e.preventDefault(); }, { passive: false }); document.addEventListener('touchmove', e => { if (mode !== 'menu' && e.cancelable) e.preventDefault(); }, { passive: false });
 const stick = { id: null, x: 0, y: 0 }, eye = { id: null, x: 0, y: 0 };
 $('stick').addEventListener('pointerdown', e => { stick.id = e.pointerId; $('stick').setPointerCapture(e.pointerId); moveStick(e); }); $('stick').addEventListener('pointermove', e => { if (e.pointerId === stick.id) moveStick(e); }); for (const ev of ['pointerup', 'pointercancel']) $('stick').addEventListener(ev, () => { stick.id = null; stick.x = stick.y = 0; $('stick').firstElementChild.style.transform = ''; });
 function moveStick(e) { const r = $('stick').getBoundingClientRect(); let x = (e.clientX - r.left - r.width / 2) / 50, y = (e.clientY - r.top - r.height / 2) / 50; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = -y; $('stick').firstElementChild.style.transform = `translate(${x * 42}px,${y * 42}px)`; }
@@ -45,7 +53,7 @@ function readKeys() { const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0; walk
 
 // ---- the loop
 let last = 0, slow = 0; const tmp = new V3(), camAt = new V3();
-function menuCamera(t) { const a = innerWidth / innerHeight, p = a < 1, by = forest.door.y, z = Math.max(8.6, 2.5 / (Math.tan(25 * Math.PI / 180) * a) + 2.5); camera.position.set(Math.sin(t * 0.11) * (p ? 0.12 : 0.5) - (p ? 0 : 0.2), by + (p ? 1.6 : 1.35), z); camera.lookAt(0, by + (p ? 0.9 : 1.75), 0); rig.position.set(0, 0, 0); rig.quaternion.identity(); camera.updateMatrixWorld(true); }
+function menuCamera(t) { const a = innerWidth / innerHeight, p = a < 1, by = forest.door.y, z = Math.max(8.6, 2.5 / (Math.tan(25 * Math.PI / 180) * (p ? a : (innerWidth - Math.min(430, innerWidth * 0.46)) / innerHeight)) + 2.5); camera.position.set(Math.sin(t * 0.11) * (p ? 0.12 : 0.4), by + (p ? 1.15 : 1.35), z); camera.lookAt(0, p ? by + 1.15 - (1.15 - 4.25 + 0.4663 * (z - 2.3)) / (z - 2.3) * z : by + 1.75, 0); rig.position.set(0, 0, 0); rig.quaternion.identity(); camera.updateMatrixWorld(true); }
 function loop(time, frame) {
   const dt = clamp((time - last) / 1000, 0.001, 0.05); last = time; if (!game) return; const xr = renderer.xr.isPresenting && frame; step(dt, xr ? frame : null, time / 1000);
 }
@@ -61,21 +69,59 @@ function step(dt, frame, now) {
 
 // ---- in and out
 const hud = n => [...$('hud').children].forEach((c, i) => c.classList.toggle('on', i < n));
-function showMenu() { mode = 'menu'; walk.on = true; $('menu').hidden = false; for (const id of ['hud', 'touch', 'take', 'keys']) $(id).hidden = true; if (document.pointerLockElement) document.exitPointerLock(); resize(); game.menu(); }
-function begin(m) { mode = m; $('menu').hidden = true; walk.on = m === 'flat'; if (m === 'flat') { resize(); $('hud').hidden = false; $('touch').hidden = !touch; $('take').textContent = touch ? 'Take the note' : 'E   Take the note'; $('keys').textContent = 'WASD to move, Shift to run, Space to jump, mouse to look, Q to quit'; $('keys').hidden = touch; $('keys').style.opacity = 1; setTimeout(() => { $('keys').style.opacity = 0; }, 9000); } game.begin(); }
+const F = () => game.friends;
+function showMenu() { mode = 'menu'; walk.on = true; $('menu').hidden = false; for (const id of ['hud', 'touch', 'take', 'keys', 'corner']) $(id).hidden = true; if (document.pointerLockElement) document.exitPointerLock(); resize(); game.menu(); }
+function controls() { $('touch').hidden = !touch; $('corner').hidden = false; $('mute').hidden = !(mic.on && F().on); $('take').textContent = touch ? 'Take the note' : 'E   Take the note'; $('keys').hidden = touch; }
+function begin(m) { mode = m; $('menu').hidden = true; walk.on = m === 'flat'; if (m === 'flat') { resize(); $('hud').hidden = false; $('keys').textContent = 'WASD to move, Shift to run, Space to jump, mouse to look, Q to leave' + (mic.on ? ', M to mute' : ''); $('keys').style.opacity = 1; setTimeout(() => { $('keys').style.opacity = 0; }, 9000); controls(); } F().play(true); game.begin(); }
+function muteMe() { if (!mic.on || !F().on) return; mic.muted = !mic.muted; $('mute').textContent = mic.muted ? 'Mic off' : 'Mic on'; $('mute').classList.toggle('off', mic.muted); if (mode !== 'menu') game.note2(mic.muted ? 'mic off' : 'mic on'); drawRoom(); }
+$('mute').addEventListener('click', muteMe); $('leave').addEventListener('click', () => showMenu());
 $('flat').addEventListener('click', async () => { $('flat').disabled = true; lock(); if (touch) { try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => { }); } catch { } } await audio.start(+$('vol').value); $('flat').disabled = false; begin('flat'); });
 $('vr').addEventListener('click', async () => {
   $('vr').disabled = true; const snd = audio.start(+$('vol').value);
-  try { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] }); await snd; await renderer.xr.setSession(s); s.addEventListener('end', () => { showMenu(); }); game.snow.material.uniforms.uH.value = 1700; begin('vr'); waitForHead(); } catch (e) { console.error(e); $('line').textContent = "VR didn't start. Put the headset on and press Enter VR again."; } $('vr').disabled = false;
+  try { const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] }); await snd; await renderer.xr.setSession(s); s.addEventListener('end', () => { showMenu(); }); game.snow.material.uniforms.uH.value = 1700; begin('vr'); waitForHead(); } catch (e) { console.error(e); $('line').textContent = "VR didn't start. Put the headset on and press Enter VR again."; showMenu(); } $('vr').disabled = false;
 });
 function waitForHead() { const h = pose.head.clone(); let n = 0; const id = setInterval(() => { if (++n > 40 || pose.head.distanceTo(h) > 1e-4) { clearInterval(id); if (mode === 'vr') game.spawn(); } }, 50); }   // (the first real head position puts you on the ground)
 addEventListener('keydown', e => { if (e.code === 'KeyQ' && playing()) showMenu(); });
-document.addEventListener('visibilitychange', () => { if (!renderer.xr.isPresenting) audio.suspend(document.hidden); });
+document.addEventListener('visibilitychange', () => { if (renderer.xr.isPresenting || !game) return; audio.suspend(document.hidden); if (mode !== 'menu') F().play(!document.hidden); });   // (a hidden page stops running, so somebody else has to be host)
 $('vol').value = store.get('vol', 1); $('turn').value = store.get('turn', '45'); $('vol').addEventListener('input', e => { audio.setScareVolume(+e.target.value); store.set('vol', e.target.value); }); $('turn').addEventListener('change', e => store.set('turn', e.target.value));
+
+// ===== Loading in: a code, a name, a skin, and which server
+const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ', tidyCode = v => v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), page = id => { for (const s of ['lobby', 'ready', 'servers']) $(s).hidden = s !== id; $('menu').scrollTop = 0; };
+const saved = () => { try { return JSON.parse(store.get('servers', '[]')).filter(s => s && s.url); } catch { return []; } }; const boxed = (() => { try { return self !== top; } catch { return true; } })(); let servers = [], chosen = null, here = null, names = '';
+const status = (t, bad) => { $('status').textContent = t; $('status').classList.toggle('bad', !!bad); };
+function gather() { const seen = new Set(); servers = [...(here ? [here] : []), ...(window.NOEL_SERVERS || []).map(s => ({ name: String(s.name || 'Server').slice(0, 30), url: tidy(s.url) })), ...saved().map(s => ({ ...s, mine: true }))].filter(s => s.url && !seen.has(s.url) && seen.add(s.url)); const want = store.get('server', ''); chosen = servers.find(s => s.url === want) || servers[0] || null; drawServers(); }
+function drawServers() {
+  $('server').textContent = chosen ? `Server: ${chosen.name}` : 'Add a server'; $('enter').disabled = !chosen || tidyCode($('code').value).length < 2; $('server').hidden = boxed; if (!chosen) status(boxed ? "Codes don't work in this preview. To play with friends, open the game from its server. You can play alone here." : "Playing with friends needs a server. Add one and the code box works. Playing alone doesn't need it."); else if (/needs a server/.test($('status').textContent)) status('');
+  $('list').replaceChildren(...servers.map(s => { const d = document.createElement('div'), b = document.createElement('button'), n = document.createElement('small'); b.className = 'pick'; b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(s === chosen)); b.textContent = s.name; n.textContent = `${s.url.replace(/^https?:\/\//, '')}${s.state ? ' (' + s.state + ')' : ''}`; b.append(n); b.onclick = () => { store.set('server', s.url); chosen = s; drawServers(); check(s); }; d.append(b); if (s.mine) { const x = document.createElement('button'); x.className = 'link'; x.type = 'button'; x.textContent = 'Remove'; x.onclick = () => { store.set('servers', JSON.stringify(saved().filter(q => q.url !== s.url))); gather(); }; d.append(x); } return d; }));
+}
+async function check(s) { if (s.state === 'ready') return true; s.state = 'waking up, this can take a minute'; drawServers(); const ok = await awake(s.url); s.state = ok ? 'ready' : 'not answering'; drawServers(); return ok; }
+$('server').onclick = () => { page('servers'); for (const s of servers) if (!s.state) check(s); }; $('done').onclick = () => page('lobby');
+$('add').onsubmit = async e => { e.preventDefault(); const url = tidy($('addr').value), note = (t, bad) => { $('addNote').textContent = t; $('addNote').classList.toggle('bad', !!bad); }; if (!url || !/[.:]/.test(url.slice(8))) return note("That doesn't look like an address. It should look like noel-abcd.onrender.com", true); note('Looking for it. A free server can take a minute to wake up.'); if (!await awake(url)) return note('No NOEL server answered there. Check the address, then try again.', true); const l = saved().filter(s => s.url !== url); l.push({ name: new URL(url).hostname.split('.')[0], url }); store.set('servers', JSON.stringify(l)); store.set('server', url); $('addr').value = ''; note('Added.'); gather(); const s = servers.find(s => s.url === url); if (s) { s.state = 'ready'; drawServers(); } };
+$('code').addEventListener('input', e => { const v = tidyCode(e.target.value); if (v !== e.target.value) e.target.value = v; $('enter').disabled = !chosen || v.length < 2; }); $('dice').onclick = () => { $('code').value = Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join(''); $('enter').disabled = !chosen; };
+const who = () => ({ code: tidyCode($('code').value), name: $('name').value.trim() || 'Somebody', skin: game.skin }), WHY = { full: 'That room is full. It holds 8.', code: 'Codes need at least 2 letters or numbers.', old: 'This page is older than the server. Reload it.', down: "Couldn't reach the server. Try again in a minute." };
+$('join').onsubmit = async e => {
+  e.preventDefault(); if (!chosen || $('enter').disabled) return; $('code').blur(); audio.start(+$('vol').value); $('enter').disabled = true; const s = chosen; status(s.state === 'ready' ? 'Joining…' : 'Waking the server up. This can take a minute.');
+  try { if (!await check(s)) throw new Error('down'); status('Joining…'); await F().join(s.url, who()); store.set('code', who().code); status(''); ready(); } catch (err) { status(WHY[err.message] || WHY.down, true); if (err.message === 'down') s.state = ''; } $('enter').disabled = false;
+};
+$('alone').onclick = () => { audio.start(+$('vol').value); F().leave(); ready(); }; $('back').onclick = () => { F().leave(); mic.stop(); page('lobby'); };
+function ready() { page('ready'); drawRoom(); }
+function drawRoom() {
+  const f = F(), on = f.on || f.wanted; $('room').hidden = !on; if (!on) return; $('big').textContent = f.code || f.me.code; const li = (name, sub, p) => { const l = document.createElement('li'); l.append(name); const s = document.createElement('small'); s.textContent = sub; l.append(s); if (p) { const b = document.createElement('button'); b.className = 'link'; b.textContent = p.mouth.muted ? 'Unmute' : 'Mute'; b.onclick = () => f.mute(p.id); l.append(b); } return l; };
+  $('who').replaceChildren(li(f.me.name, f.on ? 'you' : 'lost the server, trying again'), ...[...f.peers.values()].map(p => li(p.name, p.playing ? 'in the woods' : 'getting ready', p))); $('mic').textContent = mic.on ? 'Mic is on' : 'Turn on your mic';
+}
+$('mic').onclick = async () => { if (mic.on) { mic.stop(); return drawRoom(); } $('mic').disabled = true; try { await mic.start(); $('line').textContent = ''; mic.muted = false; } catch (e) { $('line').textContent = e.name === 'NotAllowedError' ? 'The mic is blocked. Allow it for this page in your browser, then try again.' : "The mic didn't start. You can still play and hear the others."; } $('mic').disabled = false; drawRoom(); };
+$('invite').onclick = async () => { const u = new URL(location.href); u.search = ''; u.hash = ''; u.searchParams.set('room', F().code); if (chosen && chosen !== here && !(window.NOEL_SERVERS || []).some(s => tidy(s.url) === chosen.url)) u.searchParams.set('server', chosen.url); try { if (touch && navigator.share) await navigator.share({ title: 'NOEL', url: u.href }); else { await navigator.clipboard.writeText(u.href); $('invite').textContent = 'Link copied'; setTimeout(() => { $('invite').textContent = 'Invite'; }, 2500); } } catch (e) { if (e.name !== 'AbortError') $('line').textContent = u.href; } };
+function setSkin(i) { game.look(i); store.set('skin', i); [...$('skins').children].forEach((b, k) => b.setAttribute('aria-checked', String(k === i))); }
+function lobby() {
+  $('name').value = store.get('name', '') || 'Player' + (10 + Math.floor(Math.random() * 90)); $('name').addEventListener('change', () => store.set('name', $('name').value.trim())); for (const id of ['name', 'code', 'addr']) $(id).addEventListener('blur', () => setTimeout(() => scrollTo(0, 0), 60));   // (iPhones leave the page pushed up after the keyboard)
+  $('skins').append(...SKINS.map((s, i) => { const b = document.createElement('button'), c = document.createElement('canvas'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', s.name); c.width = 68; c.height = 78; swatch(i, c); b.append(c); b.onclick = () => setSkin(i); return b; })); setSkin(clamp(+store.get('skin', 0) | 0, 0, SKINS.length - 1));
+  $('code').value = tidyCode(Q.get('room') || store.get('code', '')); const s = tidy(Q.get('server')); if (Q.get('server') && s && !saved().some(q => q.url === s)) { store.set('servers', JSON.stringify([...saved(), { name: new URL(s).hostname.split('.')[0], url: s }])); store.set('server', s); }
+  F().onchange = () => { drawRoom(); game.board(); if (!F().on && !F().wanted && !$('ready').hidden && !$('room').hidden) drawRoom(); }; gather(); awake(location.origin, 8000).then(ok => { if (ok) { here = { name: 'This website', url: location.origin, state: 'ready' }; gather(); } });
+}
 
 (async () => {
   await Promise.all(['40px "Special Elite"', '40px "Reenie Beanie"'].map(f => document.fonts.load(f).catch(() => { }))); await new Promise(r => setTimeout(r, 30));
-  forest = buildForest(scene); walk.ladders = forest.ladders; game = new Game(scene, forest); game.onHud = hud; game.buzz = (s, ms) => buzz(s, ms); chunks = scene.children.filter(c => c.userData.chunk); showMenu(); if (Q.has('debug')) window.NOEL = { THREE, game, forest, scene, camera, renderer, rig, pose, walk, gorilla, step, begin, audio, headWorld, teleport, hold: () => renderer.setAnimationLoop(null) };
-  renderer.setAnimationLoop(loop); await audio.preload(); const vr = await navigator.xr?.isSessionSupported?.('immersive-vr').catch(() => false); $('flat').textContent = vr ? 'Play without VR' : touch ? 'Play on this phone' : 'Play on this screen'; $('flat').disabled = false;
-  $('vr').hidden = !vr; $('turnRow').hidden = !vr; $('line').textContent = vr ? 'Four lanterns. Four notes. One door.' : 'Best in a VR headset: open this page in the Quest browser.';
+  forest = buildForest(scene); walk.ladders = forest.ladders; game = new Game(scene, forest); game.onHud = hud; game.buzz = (s, ms) => buzz(s, ms); chunks = scene.children.filter(c => c.userData.chunk); showMenu(); lobby(); if (Q.has('debug')) window.NOEL = { THREE, game, forest, scene, camera, renderer, rig, pose, walk, gorilla, step, begin, audio, mic, showMenu, headWorld, teleport, hold: () => renderer.setAnimationLoop(null) };
+  renderer.setAnimationLoop(loop); await audio.preload(); const vr = await navigator.xr?.isSessionSupported?.('immersive-vr').catch(() => false); $('flat').textContent = vr ? 'Play without VR' : 'Play on this screen'; $('flat').classList.toggle('red', !vr); $('flat').disabled = false;
+  $('vr').hidden = !vr; $('turnRow').hidden = !vr; $('line').textContent = '';
 })();

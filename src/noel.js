@@ -1,6 +1,6 @@
 // ===== NOEL. Stick legs that can grow, arms down to the floor, a cracked porcelain face that opens, and red bulbs in his antlers.
 // Everything he does is posed here in code: feet that plant and step, a head that never stops looking at you.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { V3, Q, UP, clamp, lerp, smooth, damp, deltaAngle, rng, rand, lookBasis } from './util.js';
 import { mat, finish, canvas } from './gfx.js';
 import { Buf, M, tube, blob } from './build.js';
