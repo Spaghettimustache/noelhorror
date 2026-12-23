@@ -1,7 +1,7 @@
 // ===== Sound: everything placed around your head (HRTF), with a limiter at the end so "really loud" never clips. His scream is the loudest thing there is.
 import { V3, rand, pick } from './util.js';
-const NAMES = ['wind', 'drone', 'heart', 'snow0', 'snow1', 'snow2', 'wood0', 'wood1', 'wood2', 'stone', 'ice', 'stomp0', 'stomp1', 'stomp2', 'note', 'sting', 'riser', 'boom', 'crack', 'whisper', 'breath', 'bells', 'toll', 'paper', 'out', 'creak', 'pop', 'giggle', 'crows', 'win', 'musicbox', 'chase'];
-const LOOP = { wind: 14, drone: 16, chase: 6 }, B = {};
+const NAMES = ['wind', 'drone', 'heart', 'snow0', 'snow1', 'snow2', 'wood0', 'wood1', 'wood2', 'stone', 'ice', 'stomp0', 'stomp1', 'stomp2', 'note', 'sting', 'riser', 'boom', 'crack', 'whisper', 'breath', 'bells', 'toll', 'paper', 'out', 'creak', 'pop', 'giggle', 'crows', 'win', 'musicbox', 'chase', 'heaven', 'hum', 'berry', 'ping', 'puff0', 'puff1', 'puff2'];
+const LOOP = { wind: 14, drone: 16, chase: 6, heaven: 32, hum: 8 }, B = {};
 let ctx = null, master, world, scare, amb, rest, solid, held = null;
 export const NOTE = 2;   // how long his scream is, in seconds
 export const room = () => ctx ? { ctx, world, scare } : null;   // (for the voices)
@@ -31,7 +31,7 @@ export function play(name, o = {}) {
   const b = B[name]; if (!ctx || !b) return null; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; s.playbackRate.value = (o.rate || 1) * (o.vary ? rand(1 - o.vary, 1 + o.vary) : 1); g.gain.value = o.vol ?? 1; s.connect(g); let p = null;
   if (o.at) { p = ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = o.ref || 2; p.rolloffFactor = o.roll || 1.2; move(p, o.at); g.connect(p); p.connect(out(o.bus)); } else g.connect(out(o.bus));
   if (o.loop) { s.loop = true; s.loopStart = LOOP[name] ? 0.3 : 0; s.loopEnd = LOOP[name] ? 0.3 + LOOP[name] : b.duration; } s.start(ctx.currentTime + (o.wait || 0), o.loop && LOOP[name] ? 0.3 : 0);
-  const h = { gain(v, t = 0.4) { g.gain.setTargetAtTime(v, ctx.currentTime, t / 3); }, move(v) { if (p) move(p, v); }, stop(t = 0.1) { g.gain.setTargetAtTime(0, ctx.currentTime, t / 3); try { s.stop(ctx.currentTime + t * 2); } catch { } }, done: false }; s.onended = () => { h.done = true; s.disconnect(); g.disconnect(); if (p) p.disconnect(); }; return h;
+  const h = { gain(v, t = 0.4) { g.gain.setTargetAtTime(v, ctx.currentTime, t / 3); }, move(v) { if (p) move(p, v); }, rate(v, t = 1) { s.playbackRate.setTargetAtTime(v, ctx.currentTime, t / 3); }, stop(t = 0.1) { g.gain.setTargetAtTime(0, ctx.currentTime, t / 3); try { s.stop(ctx.currentTime + t * 2); } catch { } }, done: false }; s.onended = () => { h.done = true; s.disconnect(); g.disconnect(); if (p) p.disconnect(); }; return h;
 }
 // his scream: one loud note, and for as long as it lasts everything else is nearly silent (and just after, too)
 export function shriek(vol = 1) {
@@ -41,5 +41,5 @@ export function shriek(vol = 1) {
 export const move = (p, v) => { if (p.positionX) { p.positionX.value = v.x; p.positionY.value = v.y; p.positionZ.value = v.z; } else p.setPosition(v.x, v.y, v.z); };
 const F = new V3(), U = new V3();
 export function listen(pos, q) { if (!ctx) return; const l = ctx.listener; F.set(0, 0, -1).applyQuaternion(q); U.set(0, 1, 0).applyQuaternion(q); if (l.positionX) { l.positionX.value = pos.x; l.positionY.value = pos.y; l.positionZ.value = pos.z; l.forwardX.value = F.x; l.forwardY.value = F.y; l.forwardZ.value = F.z; l.upX.value = U.x; l.upY.value = U.y; l.upZ.value = U.z; } else { l.setPosition(pos.x, pos.y, pos.z); l.setOrientation(F.x, F.y, F.z, U.x, U.y, U.z); } }
-const SURFS = [['snow0', 'snow1', 'snow2'], ['wood0', 'wood1', 'wood2'], ['stone'], ['ice']];
+const SURFS = [['snow0', 'snow1', 'snow2'], ['wood0', 'wood1', 'wood2'], ['stone'], ['ice'], ['puff0', 'puff1', 'puff2']];
 export const tap = (surf, at, vol) => play(pick(SURFS[surf] || SURFS[0]), { at, vol, vary: 0.12, ref: 1 });

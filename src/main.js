@@ -8,14 +8,15 @@ import * as audio from './audio.js';
 import { awake, tidy } from './friends.js';
 import { mic } from './voice.js';
 import { SKINS, swatch } from './ape.js';
+import { G, gpu } from './gfx.js';
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), store = { get(k, d) { try { return localStorage.getItem('noel.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('noel.' + k, v); } catch { } } };
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFoveation(1); renderer.setClearColor(0x05070c);
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(75, 1, 0.04, 90); rig.add(camera); scene.add(rig);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(75, 1, 0.04, 90); rig.add(camera); scene.add(rig); gpu.renderer = renderer;
 let game = null, forest = null, mode = 'menu', chunks = [], touch = matchMedia('(pointer: coarse)').matches;
 function resize() {
-  const w = innerWidth, h = innerHeight, m = mode === 'menu'; renderer.setPixelRatio(Math.min(devicePixelRatio, 760 / Math.min(w, h), 1.5)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = m ? 50 : w < h ? 88 : 76; camera.clearViewOffset(); if (m && w > h) camera.setViewOffset(w, h, -Math.min(430, w * 0.46) * 0.46, 0, w, h); camera.updateProjectionMatrix(); if (game) { game.snow.material.uniforms.uH.value = renderer.domElement.height; game.stage = w > h ? new V3(-1.75, 0, 4.2) : new V3(0.95, 0, 4.4); }
+  const w = innerWidth, h = innerHeight, m = mode === 'menu'; if (!renderer.xr.isPresenting) { renderer.setPixelRatio(Math.min(devicePixelRatio, 760 / Math.min(w, h), 1.5) * res); renderer.setSize(w, h, false); } camera.aspect = w / h; camera.fov = m ? 50 : w < h ? 88 : 76; camera.clearViewOffset(); if (m && w > h) camera.setViewOffset(w, h, -Math.min(430, w * 0.46) * 0.46, 0, w, h); camera.updateProjectionMatrix(); if (game) { game.snow.material.uniforms.uH.value = renderer.domElement.height; const up = game.map === 2; game.stage = w > h ? new V3(up ? -1.5 : -1.75, 0, up ? 3.4 : 4.2) : new V3(up ? 0.8 : 0.95, 0, up ? 3.4 : 4.4); camera.far = up ? 420 : 110; camera.near = up ? 0.05 : 0.04; camera.updateProjectionMatrix(); }
 }
 addEventListener('resize', () => { if (!renderer.xr.isPresenting) resize(); });
 
@@ -52,8 +53,12 @@ $('jump').addEventListener('pointerdown', () => { walk.jump = true; }); $('take'
 function readKeys() { const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0; walk.x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'); walk.y = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'); walk.run = !!k('ShiftLeft', 'ShiftRight'); if (stick.id !== null) { walk.x = stick.x; walk.y = stick.y; walk.run = Math.hypot(stick.x, stick.y) > 0.92; } if (game.frozen) walk.x = walk.y = 0; }
 
 // ---- the loop
-let last = 0, slow = 0, awakeIn = 2; const tmp = new V3(), camAt = new V3();
-function menuCamera(t) { const a = innerWidth / innerHeight, p = a < 1, by = forest.door.y, z = Math.max(8.6, 2.5 / (Math.tan(25 * Math.PI / 180) * (p ? a : (innerWidth - Math.min(430, innerWidth * 0.46)) / innerHeight)) + 2.5); camera.position.set(Math.sin(t * 0.11) * (p ? 0.12 : 0.4), by + (p ? 1.15 : 1.35), z); camera.lookAt(0, p ? by + 1.15 - (1.15 - 4.25 + 0.4663 * (z - 2.3)) / (z - 2.3) * z : by + 1.75, 0); rig.position.set(0, 0, 0); rig.quaternion.identity(); camera.updateMatrixWorld(true); }
+let last = 0, slow = 0, awakeIn = 2, res = 1; const tmp = new V3(), camAt = new V3();
+function menuCamera(t) { if (game.map === 2) { const tall = innerWidth < innerHeight; camera.position.set(Math.sin(t * 0.11) * 0.3, tall ? 1.7 : 1.5, tall ? 9.4 : 7.6); camera.lookAt(0, tall ? 1.6 : 4.1, -8); rig.position.set(0, 0, 0); rig.quaternion.identity(); camera.updateMatrixWorld(true); return; }
+  const a = innerWidth / innerHeight, p = a < 1, by = forest.door.y, z = Math.max(8.6, 2.5 / (Math.tan(25 * Math.PI / 180) * (p ? a : (innerWidth - Math.min(430, innerWidth * 0.46)) / innerHeight)) + 2.5); camera.position.set(Math.sin(t * 0.11) * (p ? 0.12 : 0.4), by + (p ? 1.15 : 1.35), z); camera.lookAt(0, p ? by + 1.15 - (1.15 - 4.25 + 0.4663 * (z - 2.3)) / (z - 2.3) * z : by + 1.75, 0); rig.position.set(0, 0, 0); rig.quaternion.identity(); camera.updateMatrixWorld(true); }
+function speed(dt, xr) {   // if it can't keep up: simpler light first, then fewer pixels
+  if (mode === 'menu' || document.hidden) { slow = 0; return; } slow = clamp(slow + (dt > (xr ? 1 / 58 : 1 / 34) ? dt : -dt * 1.5), 0, 9); if (slow < 2.5) return; slow = 0; if (!G.uLite.value) G.uLite.value = 1; else if (!xr && res > 0.55) { res *= 0.8; resize(); }
+}
 function loop(time, frame) {
   const dt = clamp((time - last) / 1000, 0.001, 0.05); last = time; if (!game) return; const xr = renderer.xr.isPresenting && frame; step(dt, xr ? frame : null, time / 1000);
 }
@@ -61,18 +66,21 @@ function step(dt, frame, now) {
   if (mode === 'menu') menuCamera(now);
   else if (frame) { readXR(frame, dt); if (game.frozen) { gorilla.velocity.set(0, 0, 0); gorilla.init(); } else { bodyStep(dt); gorilla.update(dt); unstick(dt); } rig.updateMatrixWorld(true); }
   else if (mode === 'flat') { readKeys(); walkStep(dt, game.t); camera.position.copy(pose.head); camera.quaternion.copy(pose.headQ); rig.updateMatrixWorld(true); }
-  if (mode === 'menu') camAt.copy(camera.position); else camAt.copy(headWorld()); game.update(dt, camAt); if (mode !== 'menu') audio.listen(headWorld(), headWorldQ()); else audio.listen(camera.position, camera.quaternion); if ((awakeIn -= dt) < 0) { awakeIn = 2; if (mode !== 'menu' || mic.on) audio.wake(); }
-  if (mode === 'flat') { const p = game.prompt; $('take').hidden = !p; }
-  for (const c of chunks) c.visible = c.geometry.boundingSphere.center.distanceTo(camAt) - c.geometry.boundingSphere.radius < 41;   // (past the fog)
+  if (mode === 'menu') camAt.copy(camera.position); else camAt.copy(headWorld()); game.update(dt, camAt); if (shut) return; if (mode !== 'menu') audio.listen(headWorld(), headWorldQ()); else audio.listen(camera.position, camera.quaternion); if ((awakeIn -= dt) < 0) { awakeIn = 2; if (mode !== 'menu' || mic.on) audio.wake(); }
+  if (mode === 'flat') { const p = game.prompt; $('take').hidden = !p; if (game.map === 2) { $('berries').hidden = game.phase !== 'calm' || game.heaven.ghost.visible; const v = game.phase === 'calm' ? game.heaven.p : 0; $('patience').style.transform = `scaleX(${v.toFixed(3)})`; $('patience').classList.toggle('late', v < 0.3); } }
+  for (const c of game.map === 1 ? chunks : game.heaven.c.chunks) { const d = c.geometry.boundingSphere.center.distanceTo(camAt) - c.geometry.boundingSphere.radius; if (game.map === 1) c.visible = d < (G.uLite.value ? 40 : 50); c.renderOrder = clamp(Math.ceil(d / 4), 0, 25); }   // (nothing past the fog, and the near things first: they hide the rest)
+  speed(dt, !!frame);
   renderer.render(scene, camera);
 }
 
 // ---- in and out
-const hud = n => [...$('hud').children].forEach((c, i) => c.classList.toggle('on', i < n));
+const hud = n => { [...$('hud').children].forEach((c, i) => c.classList.toggle('on', i < n)); [...$('berries').querySelectorAll('b')].forEach((c, i) => c.classList.toggle('on', i < n)); }, thing = () => game.map === 2 ? 'Take the strawberry' : 'Take the note';
+function mapped() { const up = game.map === 2; document.body.classList.toggle('sky', up); for (const b of $('maps').children) b.setAttribute('aria-checked', String(+b.dataset.map === game.map)); $('take').textContent = touch ? thing() : 'E   ' + thing(); if (mode === 'flat') { $('hud').hidden = up; $('berries').hidden = !up; } resize(); }
+function chooseMap(n) { const theirs = F().on && F().roomMap; if (theirs) n = theirs; else store.set('map', n); if (game.want === n && game.map === n) return; game.want = n; if (mode === 'menu') game.menu(); }
 const F = () => game.friends;
-function showMenu() { mode = 'menu'; walk.on = true; $('menu').hidden = false; for (const id of ['hud', 'touch', 'take', 'keys', 'corner']) $(id).hidden = true; if (document.pointerLockElement) document.exitPointerLock(); resize(); game.menu(); }
-function controls() { $('touch').hidden = !touch; $('corner').hidden = false; drawMute(); $('take').textContent = touch ? 'Take the note' : 'E   Take the note'; $('keys').hidden = touch; }
-function begin(m) { mode = m; $('menu').hidden = true; walk.on = m === 'flat'; if (m === 'flat') { resize(); $('hud').hidden = false; $('keys').textContent = 'WASD to move, Shift to run, Space to jump, mouse to look, Q to leave' + (F().on ? ', M for your mic' : ''); $('keys').style.opacity = 1; setTimeout(() => { $('keys').style.opacity = 0; }, 9000); controls(); } F().play(true); game.begin(); clearTimeout(remind); remind = setTimeout(() => { if (mode === m && F().on && (m === 'vr' || !mic.on)) game.note2(`your mic is ${talking() ? 'on' : 'off'}${m === 'vr' ? '. X changes it' : touch ? '' : '. M changes it'}`); }, 11000); }
+function showMenu() { if (shut) return; mode = 'menu'; walk.on = true; $('menu').hidden = false; for (const id of ['hud', 'berries', 'touch', 'take', 'keys', 'corner']) $(id).hidden = true; if (document.pointerLockElement) document.exitPointerLock(); resize(); game.menu(); }
+function controls() { $('touch').hidden = !touch; $('corner').hidden = false; drawMute(); $('take').textContent = touch ? thing() : 'E   ' + thing(); $('keys').hidden = touch; }
+function begin(m) { mode = m; $('menu').hidden = true; walk.on = m === 'flat'; if (m === 'flat') { mapped(); $('keys').textContent = 'WASD to move, Shift to run, Space to jump, mouse to look, Q to leave' + (F().on ? ', M for your mic' : ''); $('keys').style.opacity = 1; setTimeout(() => { $('keys').style.opacity = 0; }, 9000); controls(); } F().play(true, game.want); game.begin(); clearTimeout(remind); remind = setTimeout(() => { if (mode === m && F().on && (m === 'vr' || !mic.on)) game.note2(`your mic is ${talking() ? 'on' : 'off'}${m === 'vr' ? '. X changes it' : touch ? '' : '. M changes it'}`); }, 11000); }
 let remind = 0; const talking = () => mic.on && !mic.muted, drawMute = () => { $('mute').hidden = !F().on; $('mute').textContent = talking() ? 'Mic on' : 'Mic off'; $('mute').classList.toggle('off', !talking()); };
 async function muteMe() {   // X, M, or the button: works even if you never turned the mic on before
   if (!F().on || mic.going) return; if (mic.on) mic.muted = !mic.muted; else { if (mode === 'vr' && await navigator.permissions?.query({ name: 'microphone' }).then(p => p.state, () => 'granted') !== 'granted') return game.note2('leave VR and turn on your mic', undefined, true); await micOn(); }
@@ -108,10 +116,10 @@ $('join').onsubmit = async e => {
   try { if (!await check(s)) throw new Error('down'); status('Joining…'); await F().join(s.url, who()); store.set('code', who().code); status(''); ready(); } catch (err) { mic.stop(); status(WHY[err.message] || WHY.down, true); if (err.message === 'down') s.state = ''; } $('enter').disabled = false;
 };
 $('alone').onclick = () => { audio.start(+$('vol').value); F().leave(); mic.stop(); ready(); }; $('back').onclick = () => { F().leave(); mic.stop(); page('lobby'); };
-function ready() { page('ready'); drawRoom(); }
+function ready() { page('ready'); for (const b of $('maps').children) b.disabled = false; drawRoom(); if (!F().on || !F().roomMap) chooseMap(+store.get('map', 1) === 2 ? 2 : 1); }
 function drawRoom() {
   const f = F(), on = f.on || f.wanted; $('room').hidden = !on; if (!on) return; $('big').textContent = f.code || f.me.code; const li = (name, sub, p) => { const l = document.createElement('li'); l.append(name); const s = document.createElement('small'); s.textContent = sub; l.append(s); if (p) { const b = document.createElement('button'); b.className = 'link'; b.textContent = p.mouth.muted ? 'Unmute' : 'Mute'; b.onclick = () => f.mute(p.id); l.append(b); } return l; };
-  $('who').replaceChildren(li(f.me.name, f.on ? 'you' : 'lost the server, trying again'), ...[...f.peers.values()].map(p => li(p.name, p.playing ? 'in the woods' : 'getting ready', p))); [...$('who').children].forEach((l, i) => { l.dataset.id = i ? [...f.peers.keys()][i - 1] : 'me'; }); drawMic();
+  $('who').replaceChildren(li(f.me.name, f.on ? 'you' : 'lost the server, trying again'), ...[...f.peers.values()].map(p => li(p.name, p.playing ? p.map === 2 ? 'in the clouds' : 'in the woods' : 'getting ready', p))); [...$('who').children].forEach((l, i) => { l.dataset.id = i ? [...f.peers.keys()][i - 1] : 'me'; }); drawMic(); const theirs = mode === 'menu' && f.roomMap; for (const b of $('maps').children) b.disabled = !!theirs && +b.dataset.map !== theirs; if (theirs && theirs !== game.want) chooseMap(theirs);
 }
 // the microphone: asked for as soon as you join a room (the browser asks you first), and it always says how it's going
 const ua = navigator.userAgent, ALLOW = /OculusBrowser|Quest/.test(ua) ? 'Press the icon at the left of the web address, find Microphone, choose Allow, then reload the page.' : /iPad|iPhone|Macintosh.*Safari/.test(ua) && navigator.maxTouchPoints > 1 ? 'Reload the page and press Allow when it asks. If it never asks, press the button at the left of the web address, then Website Settings, then Microphone, then Allow.' : 'Press the icon next to the web address, allow the microphone, then reload the page.';
@@ -124,6 +132,15 @@ mic.onchange = () => { micWhy = 'Your mic stopped. Press Turn on your mic.'; dra
 $('mic').onclick = () => { audio.start(+$('vol').value); if (mic.on && mic.muted) { mic.muted = false; return drawMic(); } if (mic.on) { mic.stop(); store.set('mic', 'off'); micWhy = ''; return drawMic(); } micOn(); };
 setInterval(() => { if (mode !== 'menu' || $('ready').hidden || !F().on) return; drawMic(); $('meter').firstElementChild.style.transform = `scaleX(${clamp(Math.sqrt(mic.level) * 2.2)})`; for (const l of $('who').children) { const p = F().peers.get(+l.dataset.id); l.classList.toggle('talks', p ? p.mouth.level > 0.02 : talking() && mic.level > 0.01); } }, 90);
 $('invite').onclick = async () => { const u = new URL(location.href); u.search = ''; u.hash = ''; u.searchParams.set('room', F().code); if (chosen && chosen !== here && !(window.NOEL_SERVERS || []).some(s => tidy(s.url) === chosen.url)) u.searchParams.set('server', chosen.url); try { if (touch && navigator.share) await navigator.share({ title: 'NOEL', url: u.href }); else { await navigator.clipboard.writeText(u.href); $('invite').textContent = 'Link copied'; setTimeout(() => { $('invite').textContent = 'Invite'; }, 2500); } } catch (e) { if (e.name !== 'AbortError') $('line').textContent = u.href; } };
+for (const b of $('maps').children) b.onclick = () => chooseMap(+b.dataset.map);
+// ---- the angel shuts the game. A website is allowed to close itself only if another page opened it, so when the browser says no, it leaves instead: an empty page, and the game's gone
+let shut = false;
+function shutDown() {
+  shut = true; store.set('shut', '1'); try { F().leave(); mic.stop(); } catch { } audio.suspend(true); renderer.setAnimationLoop(null); const s = renderer.xr.getSession(), gone = () => {
+    document.title = '\u200b'; document.body.replaceChildren(); document.body.style.background = '#000'; addEventListener('pageshow', e => { if (e.persisted) location.reload(); }); try { window.close(); } catch { }
+    setTimeout(() => { if (window.closed) return; const app = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone; if (boxed || app) setTimeout(() => addEventListener('pointerdown', () => location.reload(), { once: true }), 1500); else location.href = 'about:blank'; }, 300);   // (as an app there's nowhere to go back to: it stays black until you touch it)
+  }; if (s) s.end().catch(() => { }).finally(gone); else { if (document.fullscreenElement) document.exitFullscreen?.().catch?.(() => { }); if (document.pointerLockElement) document.exitPointerLock(); gone(); }
+}
 function setSkin(i) { game.look(i); store.set('skin', i); [...$('skins').children].forEach((b, k) => b.setAttribute('aria-checked', String(k === i))); }
 function lobby() {
   $('name').value = store.get('name', '') || 'Player' + (10 + Math.floor(Math.random() * 90)); $('name').addEventListener('change', () => store.set('name', $('name').value.trim())); for (const id of ['name', 'code', 'addr']) $(id).addEventListener('blur', () => setTimeout(() => scrollTo(0, 0), 60));   // (iPhones leave the page pushed up after the keyboard)
@@ -135,7 +152,7 @@ function lobby() {
 
 (async () => {
   await Promise.all(['40px "Special Elite"', '40px "Reenie Beanie"'].map(f => document.fonts.load(f).catch(() => { }))); await new Promise(r => setTimeout(r, 30));
-  forest = buildForest(scene); walk.ladders = forest.ladders; game = new Game(scene, forest); game.onHud = hud; game.buzz = (s, ms) => buzz(s, ms); chunks = scene.children.filter(c => c.userData.chunk); showMenu(); lobby(); if (Q.has('debug')) window.NOEL = { THREE, game, forest, scene, camera, renderer, rig, pose, walk, gorilla, step, begin, audio, mic, showMenu, headWorld, teleport, hold: () => renderer.setAnimationLoop(null) };
+  const woods = new THREE.Group(); scene.add(woods); forest = buildForest(woods); forest.root = woods; walk.ladders = forest.ladders; game = new Game(scene, forest); game.onHud = hud; game.onMap = mapped; game.onClose = shutDown; game.buzz = (s, ms) => buzz(s, ms); chunks = woods.children.filter(c => c.userData.chunk); showMenu(); lobby(); if (store.get('shut')) { store.set('shut', ''); $('shut').hidden = false; } if (Q.has('debug')) window.NOEL = { THREE, game, forest, scene, camera, renderer, rig, pose, walk, gorilla, step, begin, chooseMap, shutDown, get shut() { return shut; }, audio, mic, showMenu, headWorld, teleport, hold: () => renderer.setAnimationLoop(null) };
   renderer.setAnimationLoop(loop); await audio.preload(); const vr = await navigator.xr?.isSessionSupported?.('immersive-vr').catch(() => false); $('flat').textContent = vr ? 'Play without VR' : 'Play on this screen'; $('flat').classList.toggle('red', !vr); $('flat').disabled = false;
   $('vr').hidden = !vr; $('turnRow').hidden = !vr; $('line').textContent = '';
 })();

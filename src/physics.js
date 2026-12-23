@@ -3,18 +3,19 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { MeshBVH } from '../vendor/three-mesh-bvh.js';
 import { V3 } from './util.js';
-export const SURF = { SNOW: 0, WOOD: 1, STONE: 2, ICE: 3 };
+export const SURF = { SNOW: 0, WOOD: 1, STONE: 2, ICE: 3, CLOUD: 4 };
 const pos = [], slips = [], surfs = [];
 let bvh = null, slip = null, surf = null, index = null, P = null;
 export function solid(buf, from, to, slipperiness = 0, surface = SURF.WOOD) {   // the triangles buf.p[from..to) block you
   for (let i = from; i < to; i++) pos.push(buf.p[i]);
   for (let i = from; i < to; i += 9) { slips.push(slipperiness); surfs.push(surface); }
 }
+export const useWorld = w => { ({ bvh, slip, surf, index, P } = w); };   // (each map has its own; only one is solid at a time)
 export function buildWorld() {
   const g = new THREE.BufferGeometry(); P = new THREE.Float32BufferAttribute(pos, 3); g.setAttribute('position', P);
   const ix = new Uint32Array(pos.length / 3); for (let i = 0; i < ix.length; i++) ix[i] = i; g.setIndex(new THREE.BufferAttribute(ix, 1));
   bvh = new MeshBVH(g, { maxLeafTris: 8 }); index = g.index.array; slip = Float32Array.from(slips); surf = Uint8Array.from(surfs);
-  pos.length = slips.length = surfs.length = 0; return ix.length / 3;
+  pos.length = slips.length = surfs.length = 0; return { bvh, slip, surf, index, P, tris: ix.length / 3 };
 }
 const _cp = { point: new V3(), distance: 0, faceIndex: 0 }, _best = { point: new V3(), distance: 0, slip: 0, surf: 0, face: 0 };
 export function closest(p, maxDist) {

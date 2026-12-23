@@ -58,6 +58,26 @@ select { font: inherit; color: var(--paper); background: #12151d; border: 1px so
 #hud { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 0; right: 0; display: flex; justify-content: center; gap: 12px; font-size: 26px; pointer-events: none; text-shadow: 0 0 5px #000, 0 0 2px #000; }
 #hud span { color: rgba(228, 217, 187, .28); transition: color .8s; }
 #hud .on { color: var(--red); }
+/* map 2: seven strawberries, and how long he'll wait */
+#berries { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 0; right: 0; display: grid; justify-items: center; gap: 8px; pointer-events: none; }
+#berries div { display: flex; gap: 8px; }
+#berries b { width: 25px; height: 29px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 28'%3E%3Cpath d='M12 27C5 24 1 16 2 10c1-4 6-4 10-3 4-1 9-1 10 3 1 6-3 14-10 17z' fill='rgba(60,30,80,.35)' stroke='rgba(255,255,255,.9)' stroke-width='1.6'/%3E%3Cpath d='M12 8L4 9l3-4-3-3 6 1 2-3 2 3 6-1-3 3 3 4z' fill='rgba(255,255,255,.9)'/%3E%3Cg fill='rgba(255,255,255,.7)'%3E%3Ccircle cx='8' cy='13' r='1'/%3E%3Ccircle cx='16' cy='13' r='1'/%3E%3Ccircle cx='12' cy='16' r='1'/%3E%3Ccircle cx='9' cy='20' r='1'/%3E%3Ccircle cx='15' cy='20' r='1'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; }
+#berries b.on { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 28'%3E%3Cpath d='M12 27C5 24 1 16 2 10c1-4 6-4 10-3 4-1 9-1 10 3 1 6-3 14-10 17z' fill='%23f0203c' stroke='%238d0a20' stroke-width='1.6'/%3E%3Cpath d='M12 8L4 9l3-4-3-3 6 1 2-3 2 3 6-1-3 3 3 4z' fill='%233f9b3a'/%3E%3Cg fill='%23ffd76a'%3E%3Ccircle cx='8' cy='13' r='1'/%3E%3Ccircle cx='16' cy='13' r='1'/%3E%3Ccircle cx='12' cy='16' r='1'/%3E%3Ccircle cx='9' cy='20' r='1'/%3E%3Ccircle cx='15' cy='20' r='1'/%3E%3C/g%3E%3C/svg%3E"); }
+#berries p { width: 190px; height: 9px; border-radius: 2px; background: rgba(40, 20, 50, .45); box-shadow: 0 0 0 2px rgba(255, 255, 255, .75); overflow: hidden; }
+#patience { display: block; height: 100%; background: #fff; transform-origin: 0 50%; }
+#patience.late { background: #ff2a3c; }
+#maps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#maps button { font: inherit; font-size: 15px; text-align: left; color: var(--paper); background: #12151d; border: 0; border-radius: 2px; padding: 0 0 6px; cursor: pointer; opacity: .66; }
+#maps button[aria-checked=true] { opacity: 1; outline: 3px solid var(--bulb); }
+#maps button:disabled { opacity: .3; cursor: default; }
+#maps img { display: block; width: 100%; height: auto; border-radius: 2px 2px 0 0; }
+#maps span { display: block; padding: 8px 10px 0; }
+#shut { font-size: 17px; color: var(--red); }
+.sky #keys { color: #fff; }
+.sky #corner button { color: #fff; background: rgba(50, 40, 90, .62); border-color: rgba(255, 255, 255, .5); }
+.sky #stick, .sky #jump { border-color: rgba(255, 255, 255, .85); color: #fff; }
+.sky #jump { background: rgba(60, 60, 130, .4); }
+.sky #stick i { background: rgba(255, 255, 255, .8); }
 #take { position: fixed; left: 50%; bottom: calc(22% + env(safe-area-inset-bottom)); transform: translateX(-50%); }
 #keys { position: fixed; left: 0; right: 0; bottom: 18px; text-align: center; font-size: 15px; text-shadow: 0 0 4px #000, 0 0 2px #000; pointer-events: none; transition: opacity 1s; }
 #stick { position: fixed; left: calc(24px + env(safe-area-inset-left)); bottom: calc(26px + env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%; border: 2px solid rgba(228, 217, 187, .3); touch-action: none; }
@@ -71,4 +91,4 @@ select { font: inherit; color: var(--paper); background: #12151d; border: 1px so
   #menu { inset: auto 0 0 0; width: auto; max-height: 66%; padding: 64px calc(20px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left)); background: linear-gradient(transparent, rgba(5, 7, 12, .93) 64px); }
   #menu section { gap: 14px; width: 100%; max-width: 480px; margin: auto; }
 }
-@media (max-height: 460px) and (min-aspect-ratio: 1/1) { #menu { width: min(430px, 56vw); padding-top: 14px; padding-bottom: 14px; } #menu section { gap: 11px; } #hud { font-size: 20px; } #jump { bottom: calc(26px + env(safe-area-inset-bottom)); } #stick { bottom: calc(16px + env(safe-area-inset-bottom)); } }
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) { #menu { width: min(430px, 56vw); padding-top: 14px; padding-bottom: 14px; } #menu section { gap: 11px; } #maps img { height: 46px; object-fit: cover; } #maps span { padding-top: 5px; } #hud { font-size: 20px; } #jump { bottom: calc(26px + env(safe-area-inset-bottom)); } #stick { bottom: calc(16px + env(safe-area-inset-bottom)); } }

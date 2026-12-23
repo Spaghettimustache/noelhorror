@@ -4,36 +4,43 @@
 // `phase` is what's happening to you: the same as the world, unless you're dead, out, waiting to get in, or in the menu.
 import * as THREE from '../vendor/three.module.min.js';
 import { V3, Q, UP, clamp, lerp, smooth, damp, deltaAngle, rand, pick, shuffle } from './util.js';
-import { G, LIGHTS, mat, finish, canvas } from './gfx.js';
-import { groundAt, OUT } from './forest.js';
+import { G, LIGHTS, mat, finish, canvas, useSun } from './gfx.js';
+import { groundAt, useGround, OUT, SUN } from './forest.js';
+import { Heaven, SKY } from './heaven.js';
+import { SUN as SUN2 } from './clouds.js';
 import { Noel } from './noel.js';
-import { Lantern, Panel, Veil, Lost, Arms, words, noteTexture, makeSnow, makeSky } from './things.js';
+import { Lantern, Panel, Veil, Lost, Arms, words, noteTexture, makeSnow } from './things.js';
+import { Glare } from './sky.js';
 import { play, shriek, NOTE } from './audio.js';
-import { raycast, closest } from './physics.js';
+import { raycast, closest, useWorld } from './physics.js';
 import { Ape } from './ape.js';
 import { Friends } from './friends.js';
 import { mic, say as speak } from './voice.js';
 import { gorilla, headWorld, headWorldQ, handWorld, forward, teleport, walk, rig } from './locomotion.js';
 
-const MOOD = {   // mono: how much colour is gone; tint: what it's replaced with
-  calm: { mono: 0, tint: [1, 1, 1], fog: [0.055, 0.075, 0.125], d: 0.047, amb: [0.3, 0.36, 0.54], moon: [0.3, 0.37, 0.54] },
-  grey: { mono: 1, tint: [0.96, 1, 1.02], fog: [0.17, 0.175, 0.18], d: 0.045, amb: [0.3, 0.3, 0.3], moon: [0.36, 0.36, 0.36] },
-  red: { mono: 1, tint: [2.5, 0.05, 0.06], fog: [0.33, 0.33, 0.33], d: 0.05, amb: [0.24, 0.24, 0.24], moon: [0.22, 0.22, 0.22] },
-  dark: { mono: 1, tint: [0.6, 0.6, 0.62], fog: [0, 0, 0], d: 0.16, amb: [0.02, 0.02, 0.02], moon: [0, 0, 0] },
-  face: { mono: 0, tint: [1, 1, 1], fog: [0, 0, 0], d: 0.42, amb: [0.42, 0.4, 0.38], moon: [0.1, 0.1, 0.1] },
-  door: { mono: 0, tint: [1, 1, 1], fog: [1, 0.92, 0.74], d: 0.2, amb: [0.9, 0.85, 0.75], moon: [0.4, 0.4, 0.3] },
+const MOOD = {   // mono: how much colour is gone. tint: what it's replaced with. fog, glow: the haze, and the haze round the sun. amb, low: light from the sky and off the ground
+  calm: { mono: 0, tint: [1, 1, 1], fog: [0.46, 0.31, 0.38], glow: [1.2, 0.6, 0.2], d: 0.033, amb: [0.46, 0.38, 0.52], low: [0.3, 0.2, 0.2], sun: [1.9, 0.98, 0.4], sky: [1, 1, 1] },
+  grey: { mono: 1, tint: [0.96, 1, 1.02], fog: [0.2, 0.2, 0.2], glow: [0.46, 0.46, 0.46], d: 0.036, amb: [0.3, 0.3, 0.3], low: [0.16, 0.16, 0.16], sun: [0.8, 0.8, 0.8], sky: [0.6, 0.6, 0.6] },
+  red: { mono: 1, tint: [1.45, 0.02, 0.03], fog: [0.26, 0.26, 0.26], glow: [0.6, 0.6, 0.6], d: 0.042, amb: [0.22, 0.22, 0.22], low: [0.1, 0.1, 0.1], sun: [0.55, 0.55, 0.55], sky: [0.55, 0.55, 0.55] },
+  dark: { mono: 1, tint: [0.6, 0.6, 0.62], fog: [0, 0, 0], glow: [0, 0, 0], d: 0.16, amb: [0.02, 0.02, 0.02], low: [0.01, 0.01, 0.01], sun: [0, 0, 0], sky: [0, 0, 0] },
+  face: { mono: 0, tint: [1, 1, 1], fog: [0, 0, 0], glow: [0, 0, 0], d: 0.42, amb: [0.46, 0.44, 0.42], low: [0.3, 0.28, 0.26], sun: [0, 0, 0], sky: [0, 0, 0] },
+  door: { mono: 0, tint: [1, 1, 1], fog: [1, 0.9, 0.7], glow: [1.2, 1, 0.7], d: 0.2, amb: [0.9, 0.85, 0.75], low: [0.7, 0.6, 0.5], sun: [0.5, 0.45, 0.3], sky: [1.5, 1.4, 1.2] },
 };
+const PARTS = ['tint', 'fog', 'glow', 'amb', 'low', 'sun', 'sky'];
 export class Game {
   constructor(scene, forest) {
-    this.scene = scene; this.f = forest; const T = forest.T; this.T = T;
-    this.noel = new Noel(scene, T); this.ghost = new Noel(scene, T); this.lost = new Lost(scene, T); this.arms = new Arms(scene); this.friends = new Friends(scene); this.friends.onevent = m => this.hear(m); this.friends.onback = () => { if (this.phase !== 'menu' && this.phase !== 'wait') this.friends.send('hello'); }; this.double = new Ape(scene, 0); this.copies = []; this.skin = 0; this.world = 'menu'; this.veil = new Veil(scene); this.page = new Panel(scene, 0.4, 0.514); this.msg = new Panel(scene, 0.9, 0.45); this.msg.y = 0.2; this.snow = makeSnow(scene); this.sky = makeSky(scene);
+    this.scene = scene; this.woods = forest.root; this.map = this.want = 1; this.heaven = null; this.onClose = () => { }; this.onMap = () => { }; this.f = forest; const T = forest.T; this.T = T;
+    this.noel = new Noel(scene, T); this.ghost = new Noel(scene, T); this.lost = new Lost(scene, T); this.arms = new Arms(scene); this.friends = new Friends(scene); this.friends.onevent = m => this.hear(m); this.friends.onback = () => { if (this.phase !== 'menu' && this.phase !== 'wait') this.friends.send('hello'); }; this.double = new Ape(scene, 0); this.copies = []; this.skin = 0; this.world = 'menu'; this.veil = new Veil(scene); this.page = new Panel(scene, 0.4, 0.514); this.msg = new Panel(scene, 0.9, 0.45); this.msg.y = 0.2; this.snow = makeSnow(scene); this.sky = forest.sky; this.glare = new Glare(scene); this.glareIn = 0; this.sunny = 0; useSun(SUN, forest.shadow);
     this.noel.onStep = (p, s) => play(pick(['stomp0', 'stomp1', 'stomp2']), { at: p, vol: 0.7 + s * 0.16, vary: 0.1, ref: 4 }); this.ghost.onStep = (p, s) => play(pick(['stomp0', 'stomp1', 'stomp2']), { at: p, vol: 0.8, vary: 0.1, ref: 3 });
     this.t = 0; this.mood = null; this.setMood('calm', 99); this.head = 1; this.headGoal = 1; this.lanterns = []; this.phase = 'menu'; this.co = null; this.loops = {}; this.onHud = () => { }; this.buzz = () => { }; this.prompt = null; this.frozen = false; this.deaths = 0; this.seen = {}; this.lastLoud = 0; this.bag = [];
-    this.noteTex = [0, 1, 2, 3].map(noteTexture); this.boardTex = finish(canvas(260, 44, () => { }), false); const bd = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.21), mat({ map: this.boardTex, blend: true })); bd.applyMatrix4(forest.board); scene.add(bd); this.board();
+    this.noteTex = [0, 1, 2, 3].map(noteTexture); this.boardTex = finish(canvas(260, 44, () => { }), false); const bd = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.21), mat({ map: this.boardTex, blend: true })); bd.applyMatrix4(forest.board); this.woods.add(bd); this.board();
   }
   // ---- the look of everything
-  setMood(name, k = 3) { this.moodName = name; this.goal = MOOD[name]; this.moodK = k; if (!this.mood) { const m = MOOD[name]; this.mood = { mono: m.mono, d: m.d, tint: m.tint.slice(), fog: m.fog.slice(), amb: m.amb.slice(), moon: m.moon.slice() }; } if (k >= 50) this.applyMood(1); }
-  applyMood(dt) { const m = this.mood, g = this.goal, a = 1 - Math.exp(-this.moodK * dt); m.mono = lerp(m.mono, g.mono, a); m.d = lerp(m.d, g.d, a); for (const k of ['tint', 'fog', 'amb', 'moon']) for (let i = 0; i < 3; i++) m[k][i] = lerp(m[k][i], g[k][i], a); G.uMono.value = m.mono; G.uFogD.value = m.d; G.uTint.value.set(...m.tint); G.uFogCol.value.set(...m.fog); G.uAmb.value.set(...m.amb); G.uMoonCol.value.set(...m.moon); }
+  setMood(name, k = 3) { this.moodName = name; this.goal = (this.map === 2 && SKY[name]) || MOOD[name]; this.moodK = k; if (!this.mood) { const m = MOOD[name]; this.mood = { mono: m.mono, d: m.d }; for (const q of PARTS) this.mood[q] = m[q].slice(); } if (k >= 50) this.applyMood(1); }
+  applyMood(dt) { const m = this.mood, g = this.goal, a = 1 - Math.exp(-this.moodK * dt); m.mono = lerp(m.mono, g.mono, a); m.d = lerp(m.d, g.d, a); for (const k of PARTS) for (let i = 0; i < 3; i++) m[k][i] = lerp(m[k][i], g[k][i], a); G.uMono.value = m.mono; G.uFogD.value = m.d; G.uTint.value.set(...m.tint); G.uFogCol.value.set(...m.fog); G.uFogSun.value.set(...m.glow); G.uAmb.value.set(...m.amb); G.uLow.value.set(...m.low); G.uSunCol.value.set(...m.sun); G.uSky.value.set(...m.sky); }
+  go(map) {   // which map is there: 1 the woods, 2 the clouds (built the first time anybody wants them)
+    if (map === 2 && !this.heaven) this.heaven = new Heaven(this); const h = this.heaven, up = map === 2; if (this.map !== map) { this.quit(); for (const l of this.lanterns) l.dispose(); this.lanterns = []; } this.map = this.want = map; this.woods.visible = this.snow.visible = !up; if (h) h.root.visible = up; useWorld(up ? h.c.world : this.f.world); useGround(up ? h.c.ground : null); walk.ladders = up ? [] : this.f.ladders; if (up) { useSun(SUN2, h.c.shadow); this.noel.hide(); this.box?.stop(0.1); this.box = null; } else useSun(SUN, this.f.shadow); this.veil.col = [0, 0, 0]; if (this.friends.inGame && this.friends.map !== map) this.friends.play(true, map); this.onMap(map);
+  }
   look(i) { this.skin = i; this.arms.look(i); this.double.look(i); for (const c of this.copies) c.look(i); }
   board() { const c = this.boardTex.image, g = c.getContext('2d'), F = this.friends, n = [...F.peers.values()].filter(p => p.playing).length + 1; g.clearRect(0, 0, c.width, c.height); g.font = '40px "Reenie Beanie", cursive'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#efe6cd'; g.fillText(F.on ? `code ${F.code}: ${n} of you` : 'only you out here', c.width / 2, c.height / 2 + 2, c.width - 8); this.boardTex.needsUpdate = true; }
   // ---- what's happening to everybody
@@ -41,9 +48,10 @@ export class Game {
   tell(e, m = {}) { if (!this.boss) return; if (this.friends.on) this.friends.send(e, m); this.hear({ e, ...m, from: this.friends.id }); }
   hear(m) {
     const F = this.friends, live = !['menu', 'wait'].includes(this.phase), me = m.from === F.id;
-    if (m.e === 'hello') { if (me) { if (this.phase === 'wait') this.tell('new', { places: this.pickPlaces() }); } else if (this.boss && live && this.world !== 'won') F.send('sync', { to: m.from, places: this.places, taken: this.taken, world: this.world, x: this.noel.pos.x, z: this.noel.pos.z, el: this.t - this.phaseAt, run: this.runFor }); return; }
-    if (m.e === 'new') { if (this.phase === 'won') this.pending = m; else if (this.phase !== 'menu') this.begin(m); return; } if (m.e === 'sync') { if (this.phase === 'wait') this.begin(m); else if (live && this.phase !== 'won') this.sync(m, true); return; }
+    if (m.e === 'hello') { if (me) { if (this.phase === 'wait') { this.go(this.want); this.tell('new', this.map === 2 ? { map: 2, spots: this.heaven.choose() } : { map: 1, places: this.pickPlaces() }); } } else if (this.boss && live && !['won', 'mad'].includes(this.world)) F.send('sync', this.map === 2 ? this.heaven.state(m.from) : { to: m.from, map: 1, places: this.places, taken: this.taken, world: this.world, x: this.noel.pos.x, z: this.noel.pos.z, el: this.t - this.phaseAt, run: this.runFor }); return; }
+    if (m.e === 'new') { if (this.phase === 'won') this.pending = m; else if (this.phase !== 'menu') this.begin(m); return; } if (m.e === 'sync') { if (this.phase === 'wait') this.begin(m); else if (live && !['won', 'mad', 'gone'].includes(this.phase)) { if ((m.map || 1) !== this.map) this.begin(m); else if (this.map === 2) this.heaven.sync(m, true); else this.sync(m, true); } return; }
     if (!live) return; if (m.e === 'joined' || m.e === 'left') { this.board(); if (m.e === 'joined' || m.playing) this.note2(`${m.name} ${m.e === 'joined' ? 'is here' : 'is gone'}`); return; }
+    if (this.map === 2 && this.heaven.hear(m)) return;
     if (m.e === 'take') { const l = this.boss && this.lanterns[m.i]; if (l && l.on && this.phase !== 'won') this.tell('note', { i: m.i, by: m.from }); } else if (m.e === 'note') this.note(m.i, m.by); else if (m.e === 'seen') { if (this.boss && this.world === 'calm' && this.notes > 0 && this.notes < 4 && Number.isFinite(m.x + m.z)) this.tell('spot', { x: m.x, z: m.z }); }
     else if (m.e === 'spot') this.spot(m.x, m.z); else if (m.e === 'chase') this.hunt(m.x, m.z, m.run); else if (m.e === 'calm') this.endHunt(true); else if (m.e === 'finale') this.finale(m.x, m.z); else if (m.e === 'win') this.win(m.outs || []);
     else if (m.e === 'mimic') { if (this.phase === 'calm' && !(this.reading > this.t)) { this.quit(); this.run(this.sMimic()); } }
@@ -56,7 +64,8 @@ export class Game {
   pickPlaces() { return shuffle(this.f.places.map((_, i) => i)).slice(0, 4); }
   begin(w) {   // w: the night the others are already in
     const F = this.friends; this.stopLoops(); if (F.on && !w) { w = this.pending; this.pending = null; }
-    if (F.on && !w) { this.reset(); this.arms.root.visible = true; this.spawn(); this.phase = this.world = 'wait'; this.frozen = true; this.veil.a = 1; this.veil.to(1, 30); this.asked = this.t; F.send('hello'); return; }
+    if (F.on && !w) { this.go(this.want); if (this.map === 2) this.heaven.reset(); else this.reset(); this.arms.root.visible = true; this.spawn(); this.phase = this.world = 'wait'; this.frozen = true; this.veil.a = 1; this.veil.to(1, 30); this.asked = this.t; F.send('hello'); return; }
+    this.go(w ? w.map || 1 : this.want); if (this.map === 2) return this.heaven.begin(w);
     this.reset(w?.places); this.phase = this.world = 'calm'; this.start = this.t; this.deaths = 0; this.arms.root.visible = true; this.spawn(); this.veil.a = 1; this.veil.to(0, 0.9); this.board();
     this.loops.wind = play('wind', { loop: true, bus: 'amb', vol: 0.9 }); this.loops.drone = play('drone', { loop: true, bus: 'amb', vol: 0.4 });
     this.nextHunt = this.t + 75; this.nextScare = this.t + rand(20, 32); this.nextWatch = this.t + rand(9, 16); this.nextOdd = this.t + rand(12, 25); this.nextMimic = this.t + rand(70, 110); this.nextTrick = this.t + rand(13, 22); this.tricks = []; this.say([['FIND 4 YELLOW LIGHTS', 62, '#f2c14e'], [walk.on ? 'take the note off each one' : 'push off the ground with your hands', 40]], 6.5, 2.2);
@@ -67,13 +76,13 @@ export class Game {
     if (w.world === 'notice') this.spot(w.x, w.z); else if (w.world === 'chase') { this.hunt(w.x, w.z, w.run); this.phaseAt = this.t - (w.el || 0); } else if (w.world === 'finale') this.finale(w.x, w.z); else if (back && this.world !== 'calm') this.endHunt();
   }
   reset(places) {
-    for (const l of this.lanterns) l.dispose(); this.quit(); this.places = places && places.length === 4 && places.every(i => this.f.places[i]) ? places.slice() : this.pickPlaces(); this.lanterns = this.places.map(i => { const p = this.f.places[i], l = new Lantern(this.scene, this.T, this.f.mats, p.at, p.centre); l.place = p; return l; });
+    for (const l of this.lanterns) l.dispose(); this.quit(); this.places = places && places.length === 4 && places.every(i => this.f.places[i]) ? places.slice() : this.pickPlaces(); this.lanterns = this.places.map(i => { const p = this.f.places[i], l = new Lantern(this.woods, this.T, this.f.mats, p.at, p.centre); l.place = p; return l; });
     this.taken = []; this.outs = new Set(); this.outAt = 0; this.finaleAt = 0; this.after = null; this.said = null; this.notes = 0; this.arms.letters(0); this.seen = {}; this.noel.hide(); this.reading = 0; this.frozen = false; this.page.hide(); this.msg.hide(); this.setMood('calm', 99); this.headGoal = this.head = 1; this.bag = []; this.f.door.goal = 0; this.f.door.open = 0; for (const l of this.f.letters) l.on = l.goal = 0; for (const s of this.f.snowmen) { s.position.copy(s.userData.home); s.userData.seen = 0; } this.onHud(0);
   }
-  quit() { this.co = null; this.ghost.hide(); this.ghost.shake = 0; this.lost.root.visible = false; if (this.cast) this.unmimic(); if (this.headGoal !== undefined) this.headGoal = 1; }   // whatever scare is going on: stop it, tidily
-  spawn() { const s = this.f.spawn, n = this.friends.on ? this.friends.id % 7 : 0; for (let i = 0; i < 14; i++) { const k = (n + i) % 14, p = s.pos.clone().add(new V3((k % 7 - (k % 7 ? 3.5 : 0)) * 0.75 * (k ? 1 : 0), 0, k > 6 ? 1.3 : 0)); p.y = groundAt(p.x, p.z) + 0.05; if (!closest(p.clone().add(new V3(0, 0.6, 0)), 0.38)) { teleport(p, s.yaw); return; } } teleport(s.pos, s.yaw); }   // (room for everybody)
+  quit() { this.co = null; this.heaven?.quit(); this.ghost.hide(); this.ghost.shake = 0; this.lost.root.visible = false; if (this.cast) this.unmimic(); if (this.headGoal !== undefined) this.headGoal = 1; }   // whatever scare is going on: stop it, tidily
+  spawn() { const s = this.map === 2 ? this.heaven.c.spawn : this.f.spawn, n = this.friends.on ? this.friends.id % 7 : 0; for (let i = 0; i < 14; i++) { const k = (n + i) % 14, p = s.pos.clone().add(new V3((k % 7 - (k % 7 ? 3.5 : 0)) * 0.75 * (k ? 1 : 0), 0, k > 6 ? 1.3 : 0)); p.y = groundAt(p.x, p.z) + 0.05; if (!closest(p.clone().add(new V3(0, 0.6, 0)), 0.38)) { teleport(p, s.yaw); return; } } teleport(s.pos, s.yaw); }   // (room for everybody)
   stopLoops() { for (const k in this.loops) { this.loops[k]?.stop(0.6); } this.loops = {}; }
-  menu() { this.stopLoops(); this.reset(); this.phase = this.world = 'menu'; this.pending = null; this.friends.play(false); this.double.show(true); this.arms.root.visible = false; this.veil.a = 0; this.veil.to(0); this.noel.show(4.7, -0.9, 2.75); this.noel.bulbs = 1; for (const l of this.f.letters) l.goal = 1; }
+  menu() { this.stopLoops(); this.go(this.want); if (this.map === 1) this.reset(); this.phase = this.world = 'menu'; this.pending = null; this.friends.play(false); this.double.show(true); this.arms.root.visible = false; this.veil.a = 0; this.veil.to(0); if (this.map === 2) return this.heaven.menu(); this.noel.show(4.7, -0.9, 2.75); this.noel.bulbs = 1; for (const l of this.f.letters) l.goal = 1; }
   say(lines, secs = 4, wait = 0) { this.said = { lines, at: this.t + wait, end: this.t + wait + secs }; }
   scream(vol = 1) { this.lastLoud = this.t; this.said = null; this.msg.hide(); this.buzz(1, NOTE * 950); return shriek(vol); }   // one solid note, as loud as it goes
   loud(name, vol = 1, o = {}) { this.lastLoud = this.t; this.buzz(1, 260); return play(name, { bus: 'scare', vol, ...o }); }
@@ -83,18 +92,27 @@ export class Game {
     this.friends.update(dt, cam, this); if (this.phase === 'menu') this.menuStep(dt, cam); else { this.play(dt, me); this.arms.update(dt); }
     // your torch: it doesn't like him either
     const near = this.noel.visible ? me.distanceTo(this.noel.pos) : 99, jitter = this.phase === 'chase' || (near < 12 && this.phase !== 'finale') ? (Math.sin(t * 37) * Math.sin(t * 23.7) > 0.25 ? 0.25 : 1) : 1; this.head = damp(this.head, this.headGoal * jitter, 26, dt);
-    G.uHeadPos.value.copy(view); if (this.phase !== 'menu') G.uHeadDir.value.set(0, -0.06, -1).applyQuaternion(q).normalize(); const h = this.phase === 'menu' ? 0.85 : this.head * (this.moodName === 'face' ? 0.7 : 1); G.uHeadCol.value.set(1.25 * h, 1.16 * h, 0.98 * h);
-    for (const l of this.lanterns) l.update(dt, t, cam); this.scenery(dt, view); this.noel.update(dt, view, cam); this.ghost.update(dt, view, cam); this.page.update(dt, walk.on); this.msg.update(dt, walk.on); this.veil.update(dt, cam); this.lights(view);
+    G.uHeadPos.value.copy(view); if (this.phase !== 'menu') G.uHeadDir.value.set(0, -0.06, -1).applyQuaternion(q).normalize(); const h = this.phase === 'menu' ? 0.85 : this.head * (this.moodName === 'face' ? 0.7 : 1); const day = ['dark', 'face'].includes(this.moodName) ? h : this.map === 2 ? 0 : h * (this.moodName === 'calm' ? 0.3 : 0.8); G.uHeadCol.value.set(1.25 * day, 1.16 * day, 0.98 * day);
+    for (const l of this.lanterns) l.update(dt, t, cam); if (this.map === 2) this.heaven.update(dt, view, this.phase === 'menu'); else this.scenery(dt, view); this.noel.update(dt, view, cam); this.ghost.update(dt, view, cam); this.page.update(dt, walk.on); this.msg.update(dt, walk.on); this.veil.update(dt, cam); this.lights(view); this.casts(view); this.glare.update(dt, view, this.sunny, this.moodName === 'calm' ? (this.map === 2 ? 0.24 : 0.36) : this.moodName === 'red' || this.moodName === 'grey' ? 0.2 : 0);
     if (this.said) { if (t > this.said.at && !this.said.up) { this.said.up = true; this.msg.show(words(this.said.lines), 0.85); } if (t > this.said.end) { this.msg.hide(); this.said = null; } }
   }
+  casts(me) {   // who has a shadow. (His is very long)
+    const C = [], add = (p, y0, h) => { if (h > 0.2) C.push([p.x, y0, p.z, h, p.distanceTo(me)]); }, up = this.map === 2;
+    if (up) { for (const n of [this.heaven.angel, this.heaven.ghost]) if (n.visible && !n.headAt) add(n.pos, n.pos.y, n.headPos().y - n.pos.y + 0.3); } else for (const n of [this.noel, this.ghost]) if (n.visible && !n.headAt && !n.hang) add(n.pos, groundAt(n.pos.x, n.pos.z), n.headPos().y - groundAt(n.pos.x, n.pos.z) + 0.7);
+    if (this.phase !== 'menu') { const y = up ? this.heaven.c.near(me.x, me.y - 0.5, me.z) ?? me.y - 9 : groundAt(me.x, me.z); if (me.y - y < 6) add(me, y, me.y - y + 0.1); } else if (this.double.root.visible && this.stage) add(this.stage, this.stage.y, 0.85);
+    for (const p of this.friends.peers.values()) if (p.ape?.root.visible && p.playing) add(p.ape.at, p.ape.at.y - 0.75, 0.85);
+    C.sort((a, b) => a[4] - b[4]); G.uCast.value.forEach((v, i) => C[i] ? v.set(C[i][0], C[i][1], C[i][2], C[i][3]) : v.set(0, -999, 0, 0));
+    if ((this.glareIn -= 1) < 0) { this.glareIn = 5; this.sunny = raycast(me, G.uSunDir.value, 160) ? 0 : 1; }
+  }
   lights(me) {
+    if (this.map === 2) { for (const v of G.uLC.value) v.set(0, 0, 0); return; }
     const L = []; for (const l of this.lanterns) if (l.lit > 0.02) L.push([l.pos, [1.7 * l.k, 1.08 * l.k, 0.42 * l.k], 8.5]); const fl = 0.8 + 0.2 * Math.sin(this.t * 13) * Math.sin(this.t * 7.1); L.push([this.f.fire, [1.1 * fl, 0.42 * fl, 0.14 * fl], 5.5]);
     if (this.f.door.open > 0.02) L.push([this.f.door.light, [2.2 * this.f.door.open, 1.8 * this.f.door.open, 1.1 * this.f.door.open], 13]); this.f.letters.forEach((l, i) => { if (l.on > 0.05) L.push([l.pos, [0.62 * l.on, 0.42 * l.on, 0.16 * l.on], 5.5]); });
     for (const n of [this.noel, this.ghost]) if (n.visible && !n.headAt) L.push([n.headPos().add(new V3(0, 0.5, 0)), [(n.hang ? 0.45 : 1.5) * n.bulbs, n.hang ? 0.03 : 0.1, 0.05], 6.5]);
     L.sort((a, b) => a[0].distanceTo(me) - a[2] - b[0].distanceTo(me) + b[2]); for (let i = 0; i < LIGHTS; i++) { const l = L[i]; if (l && this.moodName !== 'face' && this.moodName !== 'dark') { G.uLP.value[i].set(l[0].x, l[0].y, l[0].z, l[2]); G.uLC.value[i].set(...l[1]); } else G.uLC.value[i].set(0, 0, 0); }
   }
   scenery(dt, me) {
-    const f = this.f, t = this.t; f.door.open = damp(f.door.open, f.door.goal || 0, 1.3, dt); f.door.slab.rotation.y = -f.door.open * 1.9; f.door.light ||= f.door.pos.clone().add(new V3(0, 0.3, 0.6)); const g = 0.45 + f.door.open * 0.55; f.door.glow.material.uniforms.uColor.value.setRGB(g, 0.86 * g, 0.5 * g); f.door.beam.visible = f.door.open > 0.01; f.door.beam.material.uniforms.uOpacity.value = f.door.open * 0.85;
+    const f = this.f, t = this.t, hunted = ['notice', 'chase', 'finale', 'dead'].includes(this.phase); this.wake = damp(this.wake || 0, hunted ? 1 : 0, hunted ? 5 : 1.2, dt); f.skyEyes.forEach((e, i) => { const u = e.material.uniforms; u.uOpen.value = clamp(this.wake * (1.1 - i * 0.1)) * (Math.sin(t * (0.6 + i * 0.13) + i * 5) > 0.992 ? 0.1 : 1); u.uSky.value.copy(G.uSky.value); e.lookAt(me); }); f.door.open = damp(f.door.open, f.door.goal || 0, 1.3, dt); f.door.slab.rotation.y = -f.door.open * 1.9; f.door.light ||= f.door.pos.clone().add(new V3(0, 0.3, 0.6)); const g = 0.45 + f.door.open * 0.55; f.door.glow.material.uniforms.uColor.value.setRGB(g, 0.86 * g, 0.5 * g); f.door.beam.visible = f.door.open > 0.01; f.door.beam.material.uniforms.uOpacity.value = f.door.open * 0.85;
     f.letters.forEach((l, i) => { l.on = damp(l.on, l.goal || 0, 3, dt); const k = l.on * (0.9 + 0.1 * Math.sin(t * 8 + i * 2)); l.bulbs.uniforms.uEmit.value = l.on; l.bulbs.uniforms.uFogK.value = 1 - l.on * 0.6; l.bulbs.uniforms.uColor.value.setRGB(0.2 + 1.6 * k, 0.16 + 1.05 * k, 0.12 + 0.32 * k); l.g.rotation.x = Math.sin(t * 0.8 + i) * 0.03; l.g.rotation.z = Math.sin(t * 0.6 + i * 1.7) * 0.025; });
     const sw = f.swings[0], d = me.distanceTo(sw.position); this.sw = damp(this.sw ?? 0.5, d < 7.5 ? 0 : 0.5, d < 7.5 ? 6 : 0.5, dt); sw.rotation.x = Math.sin(t * 2.1) * this.sw;   // it stops when you come close
     for (const s of f.snowmen) { const v = s.position.clone().add(new V3(0, 0.8, 0)).sub(me), L = v.length(); if (L > 24) continue; const looking = v.divideScalar(L).dot(this.phase === 'menu' ? UP : this.fwd) > 0.55; if (looking) { s.userData.seen = 1; continue; } if (s.userData.seen) { s.userData.seen = 0; s.rotation.y = Math.atan2(me.x - s.position.x, me.z - s.position.z) + Math.PI; if (L > 1.9 && L < 14 && this.phase !== 'menu') { const p = s.position.clone().lerp(new V3(me.x, 0, me.z), Math.min(0.9, L - 1.7) / L); p.y = groundAt(p.x, p.z); s.position.copy(p); if (Math.random() < 0.5) play('snow1', { at: p, vol: 0.9 }); } } }
@@ -104,6 +122,7 @@ export class Game {
   play(dt, me) {
     const t = this.t, F = this.friends, on = this.phase === 'calm';
     if (this.phase === 'wait') { if (!F.on) this.begin({ places: this.pickPlaces() }); else if (t > this.asked + 3) { this.asked = t; F.send('hello'); if (!this.said) this.say([['the others are nearly ready', 46]], 60); } return; }
+    if (this.map === 2) return this.heaven.play(dt, me);
     this.grab(me); this.prox(me); if (this.reading && t > this.reading) { this.reading = 0; this.page.hide(); if (this.after && on && !this.co) this.run(this.after()); this.after = null; }
     if (Math.hypot(me.x, me.z) > OUT || me.y < -30) { if (!['dead', 'won', 'out'].includes(this.phase)) { if (this.phase === 'calm') this.run(this.sLunge()); this.spawn(); } }
     if (this.co) { const r = this.co.next(dt); if (r.done) this.co = null; }
@@ -187,10 +206,10 @@ export class Game {
   *face(n, secs, from, to, shake = 1) {   // his face, right in yours: it hits you, pulls back, hits you again, and then the mouth goes over your head
     let t = 0; n.jawGoal = 0.8; n.reach = n.reachGoal = 1; n.shake = shake; n.bulbs = 1; n.crawl = 0; if (walk.on) to += 0.1; const mid = secs * 0.52;
     while (t < secs) { const f = forward(), again = smooth(mid - 0.22, mid - 0.06, t) * (1 - smooth(mid - 0.05, mid + 0.04, t)), over = smooth(secs - 0.24, secs - 0.02, t), up = new V3(0, 1, 0).addScaledVector(f, -f.y).normalize(); if (t > mid) n.jawGoal = 1.12; if (over > 0) n.tilt = n.tiltGoal = 0;
-      n.aim = f.clone().negate(); n.headAt = headWorld().addScaledVector(f, lerp(lerp(from, to, smooth(0, 0.13, t)) + again * 0.4 - (t > mid ? 0.06 : 0), 0.2, over)).addScaledVector(up, lerp(0.19, 0.37, over)); n.yaw = Math.atan2(f.x, f.z); t += yield; } n.shake = 0; n.aim = null; }
+      n.aim = f.clone().negate(); n.headAt = headWorld().addScaledVector(f, lerp(lerp(from, to, smooth(0, 0.13, t)) + again * 0.4 - (t > mid ? 0.06 : 0), 0.2, over)).addScaledVector(up, lerp(n.rise?.[0] ?? 0.19, n.rise?.[1] ?? 0.37, over)); if (n.wide !== undefined) n.wide = smooth(mid, secs - 0.2, t); n.yaw = Math.atan2(f.x, f.z); t += yield; } n.shake = 0; n.aim = null; if (n.wide) n.wide = 0; }
   *pounce(n, from) {   // off the ground and straight into your face, claws first. It always ends right in front of you, wherever you're looking, and the scream starts as he jumps
     const a = (from || n.headPos()).clone(), D = a.distanceTo(headWorld()), T = clamp(D / 17, 0.17, 0.42); n.headAt = a; n.hang = null; n.grips = null; n.roll = 0; n.vel.set(0, 0, 0); n.crawl = 0; n.bulbs = 1; n.jaw = 0.5; n.jawGoal = 1.1; n.reach = n.reachGoal = 1; n.shake = 0; this.scream(); let t = 0;
-    while (t < T) { const h = headWorld(), f = forward(), k = Math.pow(t / T, 1.6), up = new V3(0, 1, 0).addScaledVector(f, -f.y).normalize(); n.tilt = n.tiltGoal = 0; n.dive = smooth(0, 0.35, t / T); n.headAt = a.clone().lerp(h.clone().addScaledVector(f, 0.6).addScaledVector(up, 0.19), k).add(new V3(0, Math.sin(k * Math.PI) * Math.min(0.55, D * 0.07), 0)); n.yaw = this.faceTo(n.headAt, h); t += yield; }
+    while (t < T) { const h = headWorld(), f = forward(), k = Math.pow(t / T, 1.6), up = new V3(0, 1, 0).addScaledVector(f, -f.y).normalize(); n.tilt = n.tiltGoal = 0; n.dive = smooth(0, 0.35, t / T); n.headAt = a.clone().lerp(h.clone().addScaledVector(f, 0.6).addScaledVector(up, n.rise?.[0] ?? 0.19), k).add(new V3(0, Math.sin(k * Math.PI) * Math.min(0.55, D * 0.07), 0)); n.yaw = this.faceTo(n.headAt, h); t += yield; }
     yield* this.face(n, NOTE - t, 0.6, 0.5);
   }
   ahead(d, up = 0) { return headWorld().addScaledVector(forward(), d).add(new V3(0, up, 0)); }
@@ -216,7 +235,7 @@ export class Game {
     this.run((function* () {
       if (got) { this.setMood('door', 5); this.veil.to(1, 2.4, [1, 0.94, 0.8]); if (was !== 'out') { play('win', { vol: 0.9 }); yield* this.wait(1.2); this.said = null; this.say([['YOU GOT OUT', 96, '#fff6dc']], 2.6); yield* this.wait(3.4); } else yield* this.wait(1); } else { play('crack', { bus: 'scare', vol: 1 }); this.setMood('dark', 12); this.headGoal = 0; this.said = null; this.say([['THE DOOR SHUT', 80, '#ff3a22'], ['they left you', 48]], 2.4); yield* this.wait(3); }
       this.msg.hide(); this.veil.to(1, 9, [0, 0, 0]); yield* this.wait(1.4); play('whisper', { vol: 1, bus: 'scare' }); yield* this.wait(1.7); this.spawn(); this.f.door.open = this.f.door.goal = 0; this.headGoal = 1; this.setMood('face', 99); this.veil.a = 0; this.veil.to(0, 30); this.noel.show(this.me.x, this.me.z, 0); yield* this.pounce(this.noel, this.ahead(3.2)); this.noel.hide(); this.veil.a = 1; this.veil.to(1, 30); yield* this.wait(1.1);
-      this.said = null; this.say([[got ? 'MAP 1 SURVIVED' : 'LEFT BEHIND', 78, got ? '#f2c14e' : '#ff3a22'], [`${time}   caught ${this.deaths} time${this.deaths === 1 ? '' : 's'}`, 42], [left.length && got ? `left behind: ${left.join(', ')}` : 'he knows your name now', 42, '#ff3a22']], 7); yield* this.wait(8); this.begin(); }).call(this));
+      this.said = null; this.say([[got ? 'MAP 1 SURVIVED' : 'LEFT BEHIND', 78, got ? '#f2c14e' : '#ff3a22'], [`${time}   caught ${this.deaths} time${this.deaths === 1 ? '' : 's'}`, 42], [left.length && got ? `left behind: ${left.join(', ')}` : 'he knows your name now', 42, '#ff3a22'], ...(outs.length ? [['next: the clouds', 42]] : [])], 7); yield* this.wait(8); if (outs.length) this.want = 2; this.begin(); }).call(this));
   }
   // ---- JUMP SCARES
   scare(name) {
@@ -264,7 +283,7 @@ export class Game {
   *sWell() { const g = this.ghost, w = this.f.well, me = this.me; g.show(w.x, w.z, 0); g.bulbs = 1; g.jawGoal = 1; g.shake = 0.6; this.scream(); let t = 0; while (t < 0.8) { const y = Math.min(1, t / 0.15); g.headAt = w.clone().add(new V3(0, lerp(-0.9, 0.75, y), 0)); const v = headWorld().sub(w); g.yaw = Math.atan2(-v.x, -v.z); t += yield; } yield* this.face(g, NOTE - t, 1.8, 0.5); g.hide(); this.gulp(); }
   // THE COPIES: everything stops. Everyone you're with is standing round you, saying the last thing they said. Then they come for you.
   *sMimic() {
-    const F = this.friends, real = F.playing.filter(p => !p.dead && !p.out); this.frozen = true; gorilla.velocity.set(0, 0, 0); F.held = true; F.hush(true); play('pop', { bus: 'scare', vol: 1 }); this.headGoal = 0; this.setMood('dark', 16); for (const k of ['wind', 'drone']) this.loops[k]?.gain(0, 0.15); this.msg.hide(); this.said = null;
+    const F = this.friends, real = F.playing.filter(p => !p.dead && !p.out); this.frozen = true; gorilla.velocity.set(0, 0, 0); F.held = true; F.hush(true); play('pop', { bus: 'scare', vol: 1 }); this.headGoal = 0; this.setMood('dark', 16); for (const k of ['wind', 'drone', 'heaven', 'hum']) this.loops[k]?.gain(0, 0.15); this.msg.hide(); this.said = null;
     const cast = this.cast = real.length ? real.map(p => ({ ape: p.ape, clip: p.mouth.muted ? null : p.mouth.memory.clip() })) : [0, 1, 2].map(i => { const ape = this.copies[i] ||= new Ape(this.scene, this.skin); ape.show(false); return { ape, clip: i ? null : mic.memory.clip() }; });   // (alone? then they're all you)
     yield* this.wait(0.6); const me = headWorld(), f = forward(true), base = Math.atan2(f.x, f.z), n = cast.length, wide = Math.min(walk.on ? 1.5 * Math.atan(Math.tan(0.66) * innerWidth / innerHeight) : 2.7, 0.75 * (n - 1));   // (all of them where you can see them)
    
@@ -279,7 +298,7 @@ export class Game {
     while (t < end) { const dt = yield; t += dt; const h = headWorld(), F2 = forward(), R = new V3(-F2.z, 0, F2.x).normalize(); cast.forEach((c, i) => { const s = Math.min(1, Math.max(0, t - Math.min(i, 5) * 0.13) / 0.3), from = c.at.clone().add(new V3(0, 0.62, 0)), side = i === 0 ? 0 : (i % 2 ? 1 : -1) * (0.26 + Math.floor((i - 1) / 2) * 0.24), to = h.clone().addScaledVector(F2, 0.42 + Math.min(i, 3) * 0.07).addScaledVector(R, side).add(new V3(0, i ? 0.06 * (i % 3) : -0.01, 0)), at = from.lerp(to, s * s).add(new V3(0, Math.sin(s * Math.PI) * 0.5, 0)); if (s >= 1) at.add(new V3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(0.016)); const d = h.clone().sub(at).normalize(), yaw = Math.atan2(-d.x, -d.z), hq = new Q().setFromEuler(new THREE.Euler(Math.asin(clamp(d.y, -1, 1)), yaw, c.tilt * (1 - s * 0.6) + rand(-1, 1) * 0.05 * s, 'YXZ')), r = new V3(Math.cos(yaw), 0, -Math.sin(yaw)); c.ape.pose(at, hq, [-1, 1].map(q => at.clone().addScaledVector(d, 0.2 + s * 0.12).addScaledVector(r, q * 0.27).add(new V3(0, 0.02 + (1 - s) * 0.2, 0))), [-1, 1].map(q => new Q().setFromEuler(new THREE.Euler(0.9, yaw + q * 0.3, 0, 'YXZ'))), dt, yaw); }); }
     this.veil.a = 1; this.veil.to(1, 30); this.unmimic(); yield* this.wait(0.5); this.setMood('calm', 99); this.veil.to(0, 2.2);
   }
-  unmimic() { const F = this.friends; for (const c of this.cast) { c.v?.stop(); c.ape.quiet = false; c.ape.wear('calm'); } for (const a of this.copies) a.show(false); this.cast = null; F.held = false; F.hush(false); this.frozen = false; this.headGoal = 1; this.loops.wind?.gain(0.9, 1.5); this.loops.drone?.gain(0.4, 2); }
+  unmimic() { const F = this.friends; for (const c of this.cast) { c.v?.stop(); c.ape.quiet = false; c.ape.wear('calm'); } for (const a of this.copies) a.show(false); this.cast = null; F.held = false; F.hush(false); this.frozen = false; this.headGoal = 1; this.loops.wind?.gain(0.9, 1.5); this.loops.drone?.gain(0.4, 2); if (this.map === 2) this.setMood('calm', 3); this.loops.heaven?.gain(1, 2); }
   prox(me) {   // things that happen in certain places, once a night
     if (this.phase !== 'calm' || this.co || this.reading > this.t || this.t - this.lastLoud < 7) return; const w = this.f.well; if (!this.seen.well && me.distanceTo(w) < 2.2) { this.seen.well = 1; this.gone(this.noel); this.run(this.sWell()); }
     const s = this.f.swings[0].position; if (!this.seen.swing && Math.hypot(me.x - s.x, me.z - s.z) < 6.5) { this.seen.swing = 1; play('giggle', { at: s, vol: 1, ref: 4 }); this.nextScare = Math.min(this.nextScare, this.t + rand(4, 9)); }

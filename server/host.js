@@ -38,13 +38,13 @@ function join(p, m) {
   p.name = cleanName(m.name); p.skin = cleanSkin(m.skin); p.playing = false; p.room = r; const others = [...r.players.values()].map(card); r.players.set(p.id, p); if (!r.host) r.host = p.id;
   say(p, { t: 'in', id: p.id, code, host: r.host, players: others }); tellRoom(r, { t: '+', ...card(p) }, p);
 }
-const card = p => ({ id: p.id, name: p.name, skin: p.skin, playing: p.playing });
+const card = p => ({ id: p.id, name: p.name, skin: p.skin, playing: p.playing, map: p.map || 1 });
 function leave(p) { const r = p.room; if (!r) return; p.room = null; p.playing = false; r.players.delete(p.id); if (!r.players.size) return void rooms.delete(r.code); tellRoom(r, { t: '-', id: p.id }); pickHost(r); }
 function heard(p, text) {
   let m; try { m = JSON.parse(text); } catch { return; } if (!m || typeof m !== 'object') return; const r = p.room;
   if (m.t === 'hi') return join(p, m); if (m.t === 'bye') return leave(p); if (!r) return;
   if (m.t === 's') { if (!Array.isArray(m.s) || m.s.length > 40) return; p.heard = Date.now(); const out = JSON.stringify({ t: 's', id: p.id, s: m.s, n: r.host === p.id && Array.isArray(m.n) ? m.n.slice(0, 12) : undefined }); for (const q of r.players.values()) if (q !== p && q.playing && q.socket.writableLength < 65536) say(q, out); return; }   // (where everyone is: skipped for anyone who can't keep up)
-  if (m.t === 'play') { p.playing = !!m.on; p.heard = Date.now(); tellRoom(r, { t: 'play', id: p.id, on: p.playing }, p); return pickHost(r); }
+  if (m.t === 'play') { p.playing = !!m.on; p.map = m.map === 2 ? 2 : 1; p.heard = Date.now(); tellRoom(r, { t: 'play', id: p.id, on: p.playing, map: p.map }, p); return pickHost(r); }
   if (m.t === 'me') { p.name = cleanName(m.name); p.skin = cleanSkin(m.skin); return tellRoom(r, { t: 'me', ...card(p) }, p); }
   if (m.t === 'e') { const isHost = r.host === p.id; if (!(ANYONE.has(m.e) || (HOST_ONLY.has(m.e) && isHost))) return; m.from = p.id; const s = JSON.stringify(m); if (['hello', 'take', 'seen'].includes(m.e)) { const h = r.players.get(r.host); if (h) say(h, s); } else if (m.to) { const q = r.players.get(m.to | 0); if (q) say(q, s); } else tellRoom(r, m, p); }
 }

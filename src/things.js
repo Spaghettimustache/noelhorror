@@ -1,7 +1,7 @@
 // Your arms, the lanterns with their notes, words in the air, the snow, and the small ones that run past.
 import * as THREE from '../vendor/three.module.min.js';
 import { V3, Q, UP, clamp, lerp, smooth, damp, deltaAngle, rng, rand, lookBasis } from './util.js';
-import { mat, finish, canvas, G, GRADE } from './gfx.js';
+import { mat, finish, canvas, G } from './gfx.js';
 import { Buf, M, box, tube, blob } from './build.js';
 import { groundAt } from './forest.js';
 import { gorilla, headWorld, headWorldQ, handWorldQ, gripOf, walk } from './locomotion.js';
@@ -16,6 +16,7 @@ export class Arms {   // you, as you see yourself: the same body as everybody el
   }
   look(i) { this.ape.look(i); }
   letters(n) { const g = this.cv.getContext('2d'); g.clearRect(0, 0, 128, 48); g.font = '700 34px "Special Elite", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; [...'NOEL'].forEach((c, i) => { g.lineWidth = 5; g.strokeStyle = i < n ? 'rgba(20,0,0,.9)' : 'rgba(0,0,0,.35)'; g.strokeText(c, 20 + i * 29.5, 26); g.fillStyle = i < n ? '#ff3a22' : 'rgba(228,217,187,.45)'; g.fillText(c, 20 + i * 29.5, 26); }); this.tx.needsUpdate = true; }
+  berries(n, all, left) { const g = this.cv.getContext('2d'), w = 104 * clamp(left); g.clearRect(0, 0, 128, 48); g.font = '700 27px "Special Elite", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 5; g.strokeStyle = 'rgba(60,0,10,.85)'; g.strokeText(`${n} / ${all}`, 64, 18); g.fillStyle = '#ff5a6a'; g.fillText(`${n} / ${all}`, 64, 18); g.fillStyle = 'rgba(20,0,10,.7)'; g.fillRect(10, 36, 108, 9); g.fillStyle = left > 0.5 ? '#ffffff' : left > 0.25 ? '#ffb3c4' : '#ff3a22'; g.fillRect(12, 38, w, 5); this.tx.needsUpdate = true; }   // (in the clouds: how many, and how long he'll wait)
   update(dt) { for (const i of [0, 1]) { this.q[i].copy(handWorldQ(i)).multiply(gripOf(i)); this.hand[i].copy(i ? gorilla.lastRight : gorilla.lastLeft); } this.ape.pose(headWorld(), headWorldQ(), this.hand, this.q, dt, walk.on ? walk.bodyYaw : undefined); }
 }
 // ---- A LANTERN and its note
@@ -55,18 +56,12 @@ export const words = lines => finish(canvas(1024, 512, (g, W, H) => { g.textAlig
 // ---- the dark, over your whole view (deaths, waking up)
 export class Veil { constructor(scene) { this.m = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Vector4(0, 0, 0, 1) } }, vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec4 c;void main(){gl_FragColor=c;}', transparent: true, depthTest: false, depthWrite: false, side: THREE.BackSide })); this.m.renderOrder = 40; this.m.frustumCulled = false; scene.add(this.m); this.a = 1; this.goal = 0; this.k = 1.4; this.col = [0, 0, 0]; }
   to(a, k = 4, col = [0, 0, 0]) { this.goal = a; this.k = k; this.col = col; } update(dt, at) { this.a = damp(this.a, this.goal, this.k, dt); this.m.visible = this.a > 0.004; this.m.position.copy(at); this.m.material.uniforms.c.value.set(...this.col, this.a); } }
-// ---- the sky: fog at the bottom, black at the top, and a moon behind it all that's barely there
-export function makeSky(scene) {
-  const o = new THREE.Mesh(new THREE.SphereGeometry(60, 20, 12), new THREE.ShaderMaterial({ uniforms: { uFogCol: G.uFogCol, uMono: G.uMono, uTint: G.uTint, uMoonDir: { value: new V3(-0.45, 0.62, -0.75).normalize() }, uFogD: G.uFogD }, side: THREE.BackSide, depthWrite: false,
-    vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec3 d; uniform vec3 uFogCol, uMoonDir; uniform float uFogD; ${GRADE} void main(){ vec3 n = normalize(d); float h = clamp(n.y, 0., 1.), m = max(dot(n, uMoonDir), 0.), clear = 1. - smoothstep(.05, .12, uFogD); vec3 c = uFogCol * mix(1., .3, smoothstep(.05, .75, h)); c += vec3(.5, .56, .7) * clear * (smoothstep(.9982, .9988, m) * .85 + pow(m, 60.) * .16 + pow(m, 9.) * .05); gl_FragColor = vec4(grade(c), 1.); }` }));
-  o.renderOrder = -10; o.frustumCulled = false; scene.add(o); return o;
-}
 // ---- snow, always falling round you
 export function makeSnow(scene) {
   const n = 700, p = new Float32Array(n * 3), r = rng(3); for (let i = 0; i < n * 3; i++) p[i] = r(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.boundingSphere = new THREE.Sphere(new V3(), 1e6);
-  const m = new THREE.ShaderMaterial({ uniforms: { uTime: G.uTime, uC: G.uHeadPos, uMono: G.uMono, uTint: G.uTint, uFogCol: G.uFogCol, uH: { value: 700 } }, transparent: true, depthWrite: false,
-    vertexShader: `uniform float uTime, uH; uniform vec3 uC; varying float a; void main(){ vec3 B = vec3(16., 9., 16.), q = position * B; q.y -= uTime * (.55 + fract(position.x * 7.) * .5); q.x += sin(uTime * .6 + position.z * 30.) * .5 + uTime * .25; vec3 w = mod(q - uC, B) - B * .5 + uC; vec4 v = viewMatrix * vec4(w, 1.); a = (1. - smoothstep(3., 8., length(v.xyz))) * smoothstep(.3, 1.1, -v.z); gl_Position = projectionMatrix * v; gl_PointSize = clamp(uH * .012 / max(.1, -v.z), 1., 9.); }`,
-    fragmentShader: 'uniform vec3 uTint, uFogCol; uniform float uMono; varying float a; void main(){ vec2 d = gl_PointCoord - .5; if (dot(d, d) > .23) discard; vec3 c = vec3(.72, .78, .88); gl_FragColor = vec4(mix(c, .75 * uTint, uMono), a * .75); }' });
+  const m = new THREE.ShaderMaterial({ uniforms: { uTime: G.uTime, uC: G.uHeadPos, uMono: G.uMono, uTint: G.uTint, uAmb: G.uAmb, uSunCol: G.uSunCol, uSunDir: G.uSunDir, uH: { value: 700 } }, transparent: true, depthWrite: false,
+    vertexShader: `uniform float uTime, uH; uniform vec3 uC; uniform vec3 uSunDir; varying float a, glint; void main(){ vec3 B = vec3(16., 9., 16.), q = position * B; q.y -= uTime * (.55 + fract(position.x * 7.) * .5); q.x += sin(uTime * .6 + position.z * 30.) * .5 + uTime * .25; vec3 w = mod(q - uC, B) - B * .5 + uC; vec4 v = viewMatrix * vec4(w, 1.); glint = pow(max(dot(normalize(w - cameraPosition), uSunDir), 0.), 5.); a = (1. - smoothstep(3., 8., length(v.xyz))) * smoothstep(.3, 1.1, -v.z); gl_Position = projectionMatrix * v; gl_PointSize = clamp(uH * .012 / max(.1, -v.z), 1., 9.); }`,
+    fragmentShader: 'uniform vec3 uTint, uAmb, uSunCol; uniform float uMono; varying float a, glint; void main(){ vec2 d = gl_PointCoord - .5; float r = dot(d, d) * 4.; if (r > 1.) discard; vec3 c = min(uAmb + uSunCol * (.25 + glint), 1.); gl_FragColor = vec4(mix(c, dot(c, vec3(.36, .5, .14)) * uTint, uMono), a * (1. - r * r) * (.6 + .4 * glint)); }' });
   const o = new THREE.Points(g, m); o.frustumCulled = false; scene.add(o); return o;
 }
 // ---- THE LOST: small black gorillas with white eyes. They were here before you. They just run.
