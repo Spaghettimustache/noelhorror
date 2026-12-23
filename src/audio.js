@@ -8,7 +8,7 @@ export const room = () => ctx ? { ctx, world, scare } : null;   // (for the voic
 export const sound = { ready: false, log: [] };
 const raw = {}; export const preload = () => Promise.all(NAMES.map(n => fetch(`audio/${n}.mp3`).then(r => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); }).then(b => { raw[n] = b; }).catch(() => console.warn('sound missing:', n))));
 export async function start(scareVol = 1) {   // (call it from a click: browsers won't make a sound before one)
-  session('playback');
+  if (!listening) session('playback');
   if (!ctx) {
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return; ctx = new C({ latencyHint: 'interactive' });
     const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 4; lim.ratio.value = 16; lim.attack.value = 0.002; lim.release.value = 0.18;
@@ -19,7 +19,9 @@ export async function start(scareVol = 1) {   // (call it from a click: browsers
   setScareVolume(scareVol); if (ctx.state !== 'running') ctx.resume().catch(() => { });
   if (!sound.ready) { await Promise.all(Object.entries(raw).map(([n, b]) => new Promise(ok => { const done = a => { if (a) B[n] = a; delete raw[n]; ok(); }; try { const p = ctx.decodeAudioData(b, done, () => done()); if (p && p.catch) p.catch(() => { }); } catch { done(); } }))); sound.ready = true; }
 }
-export const session = type => { try { if (navigator.audioSession && navigator.audioSession.type !== 'play-and-record') navigator.audioSession.type = type; } catch { } };   // (iPhones: sound even with the silent switch on)
+const session = type => { try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch { } };   // (iPhones and iPads: 'playback' makes sound even with the silent switch on)
+let listening = false; export const capture = on => { listening = on; session(on ? 'play-and-record' : 'playback'); };   // (but Safari won't open the microphone in that mode, so it has to be changed BEFORE asking for it)
+export const wake = () => { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => { }); };
 export const setScareVolume = v => { if (scare) scare.gain.value = solid.gain.value = v; };
 export const suspend = on => { if (ctx) (on ? ctx.suspend() : ctx.resume()).catch(() => { }); };
 function out(kind) { return kind === 'solid' ? solid : kind === 'scare' ? scare : kind === 'amb' ? amb : world; }

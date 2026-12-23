@@ -66,7 +66,7 @@ export function buildForest(scene) {
   }
   const onTrunk = (p, h) => { const t = clamp(h) * 4, i = Math.min(3, Math.floor(t)); return p[i].clone().lerp(p[i + 1], t - i); };
   function pine(x, z) {
-    const h = 9 + R() * 6, r = 0.24 + R() * 0.22, p = trunk(x, z, h, r, 'bark', 0.03), low = 3.1 + R() * 1.6, tone = 0.6 + R() * 0.5;
+    const h = 9 + R() * 6, r = 0.24 + R() * 0.22, p = trunk(x, z, h, r, 'bark', 0.03), low = 3.1 + R() * 1.6, tone = 0.6 + R() * 0.5; trees[trees.length - 1].low = groundAt(x, z) + low - 0.8;   // (where its needles start)
     for (let i = 0, n = 2 + Math.floor(R() * 4); i < n; i++) { const a = R() * 6.28, k = (0.9 + R() * (low - 0.6)) / h; limb(onTrunk(p, k), new V3(Math.cos(a), 0.12, Math.sin(a)), 0.7 + R() * 1.1, 0.05 + R() * 0.035, 'bark', x, z); }
     for (let i = 0, n = 5; i < n; i++) {
       const t = i / (n - 1), c = onTrunk(p, (low + (h - low - 0.6) * t) / h), rad = lerp(2.3, 0.7, t) * (0.85 + R() * 0.3), top = c.clone().add(new V3(0, lerp(2.3, 1.5, t), 0)), sides = 7, off = R(), k = tone * (0.75 + R() * 0.4);

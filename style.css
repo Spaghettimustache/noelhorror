@@ -37,6 +37,10 @@ input::placeholder { color: #6f727b; }
 #who { list-style: none; padding: 0; margin: 8px 0 14px; display: grid; gap: 2px; font-size: 17px; }
 #who li { display: flex; align-items: baseline; gap: 12px; min-height: 30px; }
 #who small { color: #a9a18c; font-size: 14px; }
+#who .talks { color: var(--bulb); }
+#meter { height: 10px; margin-top: 12px; background: #12151d; border: 1px solid #565a64; border-radius: 2px; overflow: hidden; }
+#meter i { display: block; height: 100%; background: var(--bulb); transform: scaleX(0); transform-origin: 0 50%; transition: transform .09s linear; }
+#micNote { margin-top: 8px; }
 #who .link { min-height: 30px; padding: 0; font-size: 14px; }
 summary { cursor: pointer; font-size: 16px; min-height: 44px; padding-top: 12px; color: var(--bulb); }
 #servers ol { padding-left: 20px; display: grid; gap: 6px; margin: 4px 0 10px; }

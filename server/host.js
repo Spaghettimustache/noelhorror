@@ -49,7 +49,7 @@ function heard(p, text) {
   if (m.t === 'e') { const isHost = r.host === p.id; if (!(ANYONE.has(m.e) || (HOST_ONLY.has(m.e) && isHost))) return; m.from = p.id; const s = JSON.stringify(m); if (['hello', 'take', 'seen'].includes(m.e)) { const h = r.players.get(r.host); if (h) say(h, s); } else if (m.to) { const q = r.players.get(m.to | 0); if (q) say(q, s); } else tellRoom(r, m, p); }
 }
 function spoke(p, data) {   // a bit of somebody's voice: [1, count, 640 bytes] in, [1, who, who, count, 640 bytes] out
-  if (!p.room || !p.playing || data[0] !== 1 || data.length < 3 || data.length > 1300) return; const out = Buffer.concat([Buffer.from([1, p.id >> 8 & 255, p.id & 255]), data.subarray(1)]); for (const q of p.room.players.values()) if (q !== p && q.playing && q.socket.writableLength < 65536) frame(q.socket, 2, out);
+  if (!p.room || data[0] !== 1 || data.length < 3 || data.length > 1300) return; const out = Buffer.concat([Buffer.from([1, p.id >> 8 & 255, p.id & 255]), data.subarray(1)]); for (const q of p.room.players.values()) if (q !== p && q.socket.writableLength < 65536) frame(q.socket, 2, out);
 }
 
 // ---- WebSockets, by hand

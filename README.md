@@ -18,7 +18,7 @@ It's loud and it has sudden faces and bright flashes. There's a scare volume sli
 ## Playing with friends
 
 1. Everybody opens the same address and types the same **room code**. Any code works: the first one in makes the room. **Invite** gives you a link with the code already in it.
-2. **Turn on your mic** if you want to talk. You hear people from where they're standing. Press X (left controller), M, or the Mic button to mute yourself. You can mute other people in the list.
+2. Your browser asks for your **mic** when you join. Press Allow. The bar in the room list moves when it hears you, and it tells you what to do if it can't. You can all talk in the list, and in the woods you hear people from where they're standing. X (left controller), M, or the Mic button turns your mic on and off. A crossed-out mic by somebody's name means theirs is off. You can mute other people in the list.
 3. You share the notes and he hunts whoever is nearest. Everybody has to get through the door: 25 seconds after the first one is out, it shuts.
 
 Sometimes everything freezes, your friends are standing round you, and they repeat the last five seconds they really said.
@@ -62,7 +62,7 @@ GitHub Pages and Vercel can show the game too, but they can't run rooms: put you
 | `src/audio.js`, `audio/` | Sound. `node tools/make-sounds.mjs` makes every file again from scratch |
 
 Add `?debug` to the address to get `NOEL` in the browser console: `NOEL.game.scare('Lunge')`
-(or `Drop`, `Behind`, `Runner`, `Blackout`, `Bang`, `Mimic`) sets one off, and `NOEL.game.tell('spot', { x: 0, z: 10 })` starts a hunt.
+(or `Drop`, `Behind`, `Runner`, `Blackout`, `Bang`, `Mimic`, `Peek`, `Steps`) sets one off, and `NOEL.game.tell('spot', { x: 0, z: 10 })` starts a hunt.
 
 Everything in the game is drawn or synthesised by its own code. Libraries: [three.js](https://threejs.org) and
 [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (both MIT). Fonts: Special Elite and Reenie Beanie.

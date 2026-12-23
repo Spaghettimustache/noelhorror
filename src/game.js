@@ -49,7 +49,7 @@ export class Game {
     else if (m.e === 'mimic') { if (this.phase === 'calm' && !(this.reading > this.t)) { this.quit(); this.run(this.sMimic()); } }
     else if (m.e === 'dead') { const p = F.peers.get(m.from); if (p) { play('note', { at: p.at.clone(), vol: 0.9, ref: 6, bus: 'scare' }); this.note2(`HE GOT ${p.name}`, '#ff3a22'); } } else if (m.e === 'out') { this.outs.add(m.from); this.outAt ||= this.t; this.note2(`${F.nameOf(m.from)} got out`, '#fff3cf'); }
   }
-  note2(text, col = '#e6dcc0') { if (this.reading > this.t || ['dead', 'won'].includes(this.phase) || (this.said && this.said.lines[0][1] > 50)) return; this.said = null; this.say([[text, 46, col]], 2.6); }
+  note2(text, col = '#e6dcc0', now) { if (!now && (this.reading > this.t || ['dead', 'won'].includes(this.phase) || (this.said && this.said.lines[0][1] > 50))) return; this.said = null; this.say([[text, 46, col]], 2.6); }
   turn(w) { this.world = w; if (['calm', 'notice', 'chase', 'finale'].includes(this.phase)) { this.phase = w; return true; } return false; }   // (true: it's your world too)
   people() { const a = []; if (!['dead', 'out', 'won', 'wait', 'menu'].includes(this.phase)) a.push({ id: this.friends.id, at: this.me, look: this.flat, flat: walk.on }); for (const p of this.friends.playing) if (!p.dead && !p.out) a.push({ id: p.id, at: p.at, look: new V3(0, 0, -1).applyQuaternion(p.q).setY(0).normalize(), flat: !p.vr }); return a; }
   // ---- starting a night
@@ -59,7 +59,7 @@ export class Game {
     if (F.on && !w) { this.reset(); this.arms.root.visible = true; this.spawn(); this.phase = this.world = 'wait'; this.frozen = true; this.veil.a = 1; this.veil.to(1, 30); this.asked = this.t; F.send('hello'); return; }
     this.reset(w?.places); this.phase = this.world = 'calm'; this.start = this.t; this.deaths = 0; this.arms.root.visible = true; this.spawn(); this.veil.a = 1; this.veil.to(0, 0.9); this.board();
     this.loops.wind = play('wind', { loop: true, bus: 'amb', vol: 0.9 }); this.loops.drone = play('drone', { loop: true, bus: 'amb', vol: 0.4 });
-    this.nextHunt = this.t + 75; this.nextScare = this.t + rand(20, 32); this.nextWatch = this.t + rand(9, 16); this.nextOdd = this.t + rand(12, 25); this.nextMimic = this.t + rand(70, 110); this.say([['FIND 4 YELLOW LIGHTS', 62, '#f2c14e'], [walk.on ? 'take the note off each one' : 'push off the ground with your hands', 40]], 6.5, 2.2);
+    this.nextHunt = this.t + 75; this.nextScare = this.t + rand(20, 32); this.nextWatch = this.t + rand(9, 16); this.nextOdd = this.t + rand(12, 25); this.nextMimic = this.t + rand(70, 110); this.nextTrick = this.t + rand(13, 22); this.tricks = []; this.say([['FIND 4 YELLOW LIGHTS', 62, '#f2c14e'], [walk.on ? 'take the note off each one' : 'push off the ground with your hands', 40]], 6.5, 2.2);
     if (w) this.sync(w);
   }
   sync(w, back) {   // catch up with a night that's already going
@@ -125,13 +125,15 @@ export class Game {
   }
   take(l) { const i = this.lanterns.indexOf(l); if (this.boss) return this.tell('note', { i, by: this.friends.id }); if (l.asked > this.t) return; l.asked = this.t + 1.2; this.friends.send('take', { i }); }
   note(i, by) {
-    const l = this.lanterns[i]; if (!l || !l.on) return; const n = this.notes++, mine = by === this.friends.id, last = n === 3; this.taken.push(i); l.put(); play('out', { at: l.pos, vol: 1, wait: 0.25 }); play('toll', { vol: 0.85, wait: 0.9 }); this.arms.letters(this.notes); this.onHud(this.notes); this.f.letters[n].goal = 1; this.nextScare = Math.max(this.nextScare, this.t + 11); this.nextWatch = this.t + 14; this.nextHunt = Math.max(this.nextHunt, this.t + 9); if (last) this.finaleAt = this.t + 5.5; else if (Math.random() > 0.35 && n !== 1) this.nextHunt = Math.min(this.nextHunt, this.t + rand(15, 30));
+    const l = this.lanterns[i]; if (!l || !l.on) return; const n = this.notes++, mine = by === this.friends.id, last = n === 3; this.taken.push(i); l.put(); play('out', { at: l.pos, vol: 1, wait: 0.25 }); play('toll', { vol: 0.85, wait: 0.9 }); this.arms.letters(this.notes); this.onHud(this.notes); this.f.letters[n].goal = 1; this.nextScare = Math.max(this.nextScare, this.t + 11); this.nextWatch = this.t + 14; this.nextTrick = Math.max(this.nextTrick, this.t + 10); this.nextHunt = Math.max(this.nextHunt, this.t + 9); if (last) this.finaleAt = this.t + 5.5; else if (Math.random() > 0.35 && n !== 1) this.nextHunt = Math.min(this.nextHunt, this.t + rand(15, 30));
     if (!mine) { if (this.phase === 'calm') this.note2(`${this.friends.nameOf(by)} found a note: ${this.notes} of 4`, '#f2c14e'); return; }
     play('paper', { vol: 0.9 }); this.buzz(0.6, 80); if (this.phase === 'calm') { this.quit(); this.setMood('calm', 6); } this.said = null; this.msg.hide(); this.page.show(this.noteTex[n], walk.on ? 0.5 : 0.6); this.reading = this.t + (last ? 5.5 : 7.5);
     this.after = last ? null : l.place.name === 'log' ? () => this.sLog() : n === 1 || Math.random() < 0.35 ? () => this.sBehind() : null;
   }
   calm(dt, me) {
     const t = this.t; if (this.reading > t || this.co) return; if (t > this.nextScare) { this.scare(); return; }
+    // tricks: only YOU get these. Each game picks its own, and nobody else is told, so when you say "look, behind that tree" there's nothing there
+    if (t > this.nextTrick) { if (this.noel.visible || t - this.lastLoud < 6 || this.nextScare - t < 2) this.nextTrick = t + 2; else { if (!this.tricks.length) this.tricks = shuffle(['Peek', 'Steps', 'Peek', 'Steps']); const pal = this.friends.playing.some(p => p.at.distanceTo(me) < 14); this.nextTrick = t + rand(24, 46) * (pal ? 0.65 : 1); this.nextScare = Math.max(this.nextScare, t + 12); this.run(this['s' + this.tricks.pop()]()); return; } }
     // sometimes he's only standing there
     const n = this.noel; if (!n.visible) { if (t > this.nextWatch) { const p = this.place(14, 22, 0.35, true); if (p) { n.show(p.x, p.z, this.faceTo(p, me)); n.bulbs = 1; this.watched = 0; this.watchEnd = t + 16; } this.nextWatch = t + 1.5; } }
     else { const v = n.headPos().sub(me), d = v.length(), look = v.divideScalar(d).dot(this.fwd); n.yaw = this.faceTo(n.pos, me); if (look > 0.86 && this.clear(me, n.headPos())) this.watched += dt; if (d < 9) { if (this.notes > 0 && this.notes < 4) { const at = { x: n.pos.x, z: n.pos.z }; if (this.boss) return this.tell('spot', at); this.friends.send('seen', at); } this.gone(n); } else if (this.watched > 1.5 || t > this.watchEnd) this.gone(n, this.watched > 1.5); }
@@ -140,6 +142,7 @@ export class Game {
   gone(n, loud) { n.hide(); this.nextWatch = this.t + rand(16, 34); if (loud) play('sting', { bus: 'scare', vol: 0.5 }); }
   faceTo(a, b) { return Math.atan2(-(b.x - a.x), -(b.z - a.z)); }
   clear(a, b) { const d = b.clone().sub(a), L = d.length(); return L < 0.1 || !raycast(a, d, L - 0.1); }
+  sees(a, b) { const dx = b.x - a.x, dz = b.z - a.z, L = dx * dx + dz * dz || 1; return this.clear(a, b) && !this.f.trees.some(o => { if (o.low === undefined) return false; const k = clamp(((o.x - a.x) * dx + (o.z - a.z) * dz) / L); return Math.hypot(a.x + dx * k - o.x, a.z + dz * k - o.z) < 2.9 && lerp(a.y, b.y, k) > o.low; }); }   // (pine needles count too)
   place(near, far, cone, sight, me = this.me, flat = this.flat) {   // somewhere round you: `cone` = how far off straight ahead (1 = anywhere)
     const base = Math.atan2(flat.x, flat.z); for (let i = 0; i < 24; i++) { const a = base + rand(-1, 1) * Math.PI * cone, r = rand(near, far), x = me.x + Math.sin(a) * r, z = me.z + Math.cos(a) * r; if (Math.hypot(x, z) > 52 || Math.hypot(x, z) < 3 || this.f.obstacles.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 0.5)) continue; const p = new V3(x, groundAt(x, z), z); if (sight && !this.clear(me, p.clone().add(new V3(0, 2.4, 0)))) continue; return p; } return null;
   }
@@ -178,7 +181,7 @@ export class Game {
     if (n.visible && d < 1.35 && up < n.legH + 2.1 && el > 0.8) this.die();
   }
   endHunt(laugh) {
-    const n = this.noel; if (laugh && n.visible) play('giggle', { at: n.headPos(), vol: 0.9, ref: 6 }); n.hide(); this.nextHunt = this.t + rand(50, 78) - this.notes * 7; this.nextScare = this.t + rand(12, 26); this.nextWatch = this.t + rand(14, 24); if (this.nextMimic < this.t + 12) this.nextMimic = this.t + rand(12, 30); if (this.turn('calm')) this.settle();
+    const n = this.noel; if (laugh && n.visible) play('giggle', { at: n.headPos(), vol: 0.9, ref: 6 }); n.hide(); this.nextHunt = this.t + rand(50, 78) - this.notes * 7; this.nextScare = this.t + rand(12, 26); this.nextWatch = this.t + rand(14, 24); this.nextTrick = this.t + rand(8, 18); if (this.nextMimic < this.t + 12) this.nextMimic = this.t + rand(12, 30); if (this.turn('calm')) this.settle();
   }
   settle() { this.setMood('calm', 1.5); this.loops.chase?.stop(1.2); this.loops.chase = null; this.loops.wind?.gain(0.9, 2); this.loops.drone?.gain(0.4, 2); }
   *face(n, secs, from, to, shake = 1) {   // his face, right in yours: it hits you, pulls back, hits you again, and then the mouth goes over your head
@@ -221,6 +224,23 @@ export class Game {
   *sBehind() {   // breathing, behind you. don't turn round
     const g = this.ghost, back = this.me.clone().addScaledVector(this.flat, -2.1); g.show(back.x, back.z, this.faceTo(back, this.me)); g.bulbs = 0; g.legH = g.legGoal = clamp(this.me.y - groundAt(back.x, back.z) - 0.55, 0.55, 9); g.lean = g.leanGoal = 1.05; const br = play('breath', { at: g.pos.clone().setY(this.me.y), vol: 1.3, ref: 2 }); this.loops.wind?.gain(0.25, 0.6); let t = 0;
     while (t < 7.5) { t += yield; const h = headWorld(), v = g.headPos().sub(h), d = v.length(); if (t > 0.5 && v.divideScalar(d).dot(forward()) > 0.72) { br?.stop(0.02); this.scream(); yield* this.face(g, NOTE, Math.min(d, 1.4), 0.5); this.gulp(); break; } if (d > 6) break; if (t > 4.2 && !this.said2) { this.said2 = true; play('whisper', { at: g.headPos(), vol: 1.5, ref: 2 }); } } this.said2 = false; br?.stop(0.3); g.hide(); this.loops.wind?.gain(0.9, 1.5);
+  }
+  *sPeek() {   // fingers round a tree. then a face. look straight at it and it's gone, and there's nothing behind the tree
+    const g = this.ghost; let last = null; for (let n = Math.random() < 0.35 ? 2 : 1; n > 0; n--) {
+      const half = walk.on ? Math.min(0.75, Math.atan(Math.tan(0.66) * innerWidth / innerHeight)) : 0.75, base = Math.atan2(this.flat.x, this.flat.z), spots = [];
+      const behind = (o, me, s, lean, legs) => { const v = new V3(o.x - me.x, 0, o.z - me.z).normalize(), R = new V3(-v.z, 0, v.x), top = groundAt(o.x, o.z) + legs + 1.5 * Math.cos(lean); return { v, R, x: o.x + v.x * (o.r + 0.3), z: o.z + v.z * (o.r + 0.3), head: new V3(o.x, top, o.z).addScaledVector(v, o.r + 0.1).addScaledVector(R, s * 1.5 * Math.sin(lean)) }; };
+      for (const o of this.f.trees) { const d = Math.hypot(o.x - this.me.x, o.z - this.me.z); if (o === last || o.r < 0.25 || o.h < 6 || d < 5 || d > 12) continue; let a = Math.atan2(o.x - this.me.x, o.z - this.me.z) - base; a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); if (a > half * 0.85) continue; for (const s of [-1, 1]) for (const legs of [0.45, 0.85, 1.3, 1.95, 2.8]) { const h = behind(o, this.me, s, Math.asin(Math.min(0.9, (o.r + 0.3) / 1.5)), legs).head; if (!(h.y + 0.35 > o.low) && this.sees(this.me, h)) spots.push({ o, s, legs, k: a * 3 + Math.abs(d - 7) * 0.45 + rand(1.5) }); } }
+      const at = spots.sort((a, b) => a.k - b.k)[0]; if (!at) return; const { o, s, legs } = at, most = Math.asin(Math.min(0.9, (o.r + 0.3) / 1.5)); last = o; let out = 0, t = 0, seen = 0, going = 0; const enough = rand(0.55, 1.5), slow = rand(1.3, 2.4);
+      const put = (dt, fast) => { const me = headWorld(), b = behind(o, me, s, most * out, legs), y = groundAt(o.x, o.z); g.pos.set(b.x, y, b.z); g.yaw = Math.atan2(b.v.x, b.v.z); g.roll = s * most * out; g.legGoal = legs; g.tiltGoal = -s * 0.45 * out; g.bulbs = 0.32 * out; g.grips = [-1, 1].map(q => { const side = b.R.clone().multiplyScalar(-q), k = q === -s ? smooth(0, 0.35, fast) : smooth(0.1, 0.6, fast), hy = y + legs + (q === -s ? 0.75 : 1.02); return { at: new V3(o.x, hy, o.z).addScaledVector(side, o.r + 0.02).addScaledVector(b.v, lerp(o.r + 0.5, 0.06, k)), to: b.v.clone().negate().addScaledVector(side, -0.42).add(new V3(0, 0.12, 0)) }; }); return b; };
+      const b0 = behind(o, this.me, s, 0, legs); g.show(b0.x, b0.z, Math.atan2(b0.v.x, b0.v.z)); g.legH = g.legGoal = legs; g.jawGoal = 0; put(0, 0); play('creak', { at: new V3(o.x, this.me.y, o.z), vol: 1.1, ref: 4, vary: 0.15 });
+      while (true) { const dt = yield; t += dt; const h = headWorld(), v = g.headPos().sub(h), d = v.length(), look = v.divideScalar(d).dot(forward()); if (!going) { out = smooth(0.7, 0.7 + slow, t); if (out > 0.5 && look > 0.95 && this.clear(h, g.headPos())) seen += dt; if (seen > enough || d < 4.2 || t > 10) { going = t; if (seen > 0) play('snow1', { at: g.pos.clone(), vol: 1.2, ref: 3 }); } } else { const k = (t - going) / 0.2; out = Math.min(out, 1 - smooth(0, 1, k)); if (k >= 1) break; } put(dt, going ? 1 - (t - going) / 0.2 : t / 1.1); }
+      g.hide(); if (seen > 0 && Math.random() < 0.4) play(pick(['giggle', 'whisper']), { at: new V3(o.x, this.me.y, o.z), vol: 0.7, ref: 4, wait: 0.5 }); yield* this.wait(rand(1.6, 3)); }
+  }
+  *sSteps() {   // something heavy is walking behind you. It stops when you turn round, and there's nobody there
+    const back = this.flat.clone().negate(); let d = rand(8, 10.5), next = 0.1, t = 0, n = 0; const here = () => { const p = this.me.clone().addScaledVector(back, d); p.y = groundAt(p.x, p.z); return p; }, was = this.me.clone();
+    while (t < 12) { const dt = yield; t += dt; next -= dt; const to = here().add(new V3(0, 1.5, 0)).sub(this.me).normalize(); if (n > 1 && to.dot(this.fwd) > 0.45) { yield* this.wait(0.16); play('snow2', { at: here(), vol: 1, ref: 3 }); if (Math.random() < 0.45) { yield* this.wait(rand(1.6, 2.6)); play('breath', { at: this.me.clone().addScaledVector(this.flat, -1), vol: 1.1, ref: 1.6 }); } return; }
+      if (next <= 0) { const v = this.me.distanceTo(was) / 0.6; was.copy(this.me); next = lerp(0.62, 0.36, clamp(v / 4)); d = Math.max(1.7, d - 0.62); const p = here().addScaledVector(new V3(-back.z, 0, back.x), n++ % 2 ? 0.25 : -0.25); play(pick(['stomp0', 'stomp1', 'stomp2']), { at: p, vol: lerp(1.5, 1, clamp(d / 9)), ref: 3, vary: 0.08 }); play('snow' + n % 3, { at: p, vol: 0.9, ref: 2.5 }); if (d < 4) this.buzz(0.12, 30); if (d <= 1.7 && n > 14) break; } }
+    yield* this.wait(1.1); play('whisper', { at: this.me.clone().addScaledVector(back, 0.7), vol: 1.4, ref: 1.4 });   // (you never looked)
   }
   *sRunner() {   // one of the Lost runs right across in front of you. You watch it go. That's what it's for
     const f = this.flat.clone(), r = new V3(-f.z, 0, f.x).multiplyScalar(Math.random() < 0.5 ? 1 : -1), L = this.lost, a = this.me.clone().addScaledVector(f, 3.4).addScaledVector(r, -11), yaw = Math.atan2(-r.x, -r.z); L.root.visible = true; let s = 0, st = 0; this.loud('giggle', 1, { at: a, ref: 6 });
