@@ -6,6 +6,7 @@ A VR horror game with Gorilla Tag movement, for you alone or up to 8 friends in 
 Take all four and the door in the big dead tree opens. The notes tell you how to stay alive. The red lights are not lanterns.
 
 **Map 2: The Clouds.** White stairs, a playground, doors with nothing behind them, and somebody with wings at the top. Find seven strawberries before the white bar runs out.
+In the playground you can ride both slides, climb the dome and the wall, and keep an eye on the face on the tower: it stops smiling when he's nearly out of patience.
 Each one buys you 18 more seconds, and you can hear the nearest one. One of them isn't a strawberry. He only moves when nobody is looking at him.
 Find all seven and his gate opens, up the big stairs. Run out of time and everything turns red, he comes for you, and then he shuts the game: VR ends and the page goes away, for everybody in the room.
 (A browser won't let a page close a tab you opened yourself, so then it goes blank instead. Go back, or open the address again, to play again.)
