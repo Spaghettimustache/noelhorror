@@ -21,7 +21,7 @@ You pick the map before you press Play. If friends are already playing, you go w
 | **Computer** | WASD, Shift to run, Space to jump, mouse to look | E or click (strawberries: just walk into them) |
 | **iPad, iPhone, Android** | Stick on the left, drag to look, Jump button | Tap the button |
 
-It's loud and it has sudden faces and bright flashes. There's a scare volume slider before you start.
+It has sudden faces, short high screams and bright flashes. There's a scare volume slider before you start (all the way left is off).
 
 ## Playing with friends
 
@@ -75,7 +75,7 @@ GitHub Pages and Vercel can show the game too, but they can't run rooms: put you
 
 Add `?debug` to the address to get `NOEL` in the browser console: `NOEL.game.scare('Lunge')`
 (or `Drop`, `Behind`, `Runner`, `Blackout`, `Bang`, `Mimic`, `Peek`, `Steps`) sets one off, and `NOEL.game.tell('spot', { x: 0, z: 10 })` starts a hunt.
-In the clouds, `NOEL.game.heaven.end = 0` makes him mad.
+In the clouds, `NOEL.game.heaven.end = 0` makes him mad. `NOEL.game.scare('Rush')` plays the fast one.
 
 Everything in the game is drawn or synthesised by its own code. Libraries: [three.js](https://threejs.org) and
 [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (both MIT). Fonts: Special Elite and Reenie Beanie.

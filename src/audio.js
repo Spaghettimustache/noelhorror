@@ -1,9 +1,9 @@
-// ===== Sound: everything placed around your head (HRTF), with a limiter at the end so "really loud" never clips. His scream is the loudest thing there is.
+// ===== Sound: everything placed around your head (HRTF), with a limiter at the end so nothing ever clips. His scream is short, and not much louder than the rest.
 import { V3, rand, pick } from './util.js';
 const NAMES = ['wind', 'drone', 'heart', 'snow0', 'snow1', 'snow2', 'wood0', 'wood1', 'wood2', 'stone', 'ice', 'stomp0', 'stomp1', 'stomp2', 'note', 'sting', 'riser', 'boom', 'crack', 'whisper', 'breath', 'bells', 'toll', 'paper', 'out', 'creak', 'pop', 'giggle', 'crows', 'win', 'musicbox', 'chase', 'heaven', 'hum', 'berry', 'ping', 'puff0', 'puff1', 'puff2'];
 const LOOP = { wind: 14, drone: 16, chase: 6, heaven: 32, hum: 8 }, B = {};
 let ctx = null, master, world, scare, amb, rest, solid, held = null;
-export const NOTE = 2;   // how long his scream is, in seconds
+export const NOTE = 0.45;   // how long his scream is, in seconds
 export const room = () => ctx ? { ctx, world, scare } : null;   // (for the voices)
 export const sound = { ready: false, log: [] };
 const raw = {}; export const preload = () => Promise.all(NAMES.map(n => fetch(`audio/${n}.mp3`).then(r => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); }).then(b => { raw[n] = b; }).catch(() => console.warn('sound missing:', n))));
@@ -22,7 +22,7 @@ export async function start(scareVol = 1) {   // (call it from a click: browsers
 const session = type => { try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch { } };   // (iPhones and iPads: 'playback' makes sound even with the silent switch on)
 let listening = false; export const capture = on => { listening = on; session(on ? 'play-and-record' : 'playback'); };   // (but Safari won't open the microphone in that mode, so it has to be changed BEFORE asking for it)
 export const wake = () => { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => { }); };
-export const setScareVolume = v => { if (scare) scare.gain.value = solid.gain.value = v; };
+export const setScareVolume = v => { if (scare) { scare.gain.value = v * 0.6; solid.gain.value = v * 0.8; } };
 export const suspend = on => { if (ctx) (on ? ctx.suspend() : ctx.resume()).catch(() => { }); };
 function out(kind) { return kind === 'solid' ? solid : kind === 'scare' ? scare : kind === 'amb' ? amb : world; }
 // play('stomp0', { at: V3, vol, rate, bus: 'scare', ref: metres where it's full volume, wait: seconds })
@@ -33,10 +33,10 @@ export function play(name, o = {}) {
   if (o.loop) { s.loop = true; s.loopStart = LOOP[name] ? 0.3 : 0; s.loopEnd = LOOP[name] ? 0.3 + LOOP[name] : b.duration; } s.start(ctx.currentTime + (o.wait || 0), o.loop && LOOP[name] ? 0.3 : 0);
   const h = { gain(v, t = 0.4) { g.gain.setTargetAtTime(v, ctx.currentTime, t / 3); }, move(v) { if (p) move(p, v); }, rate(v, t = 1) { s.playbackRate.setTargetAtTime(v, ctx.currentTime, t / 3); }, stop(t = 0.1) { g.gain.setTargetAtTime(0, ctx.currentTime, t / 3); try { s.stop(ctx.currentTime + t * 2); } catch { } }, done: false }; s.onended = () => { h.done = true; s.disconnect(); g.disconnect(); if (p) p.disconnect(); }; return h;
 }
-// his scream: one loud note, and for as long as it lasts everything else is nearly silent (and just after, too)
+// his scream: one short note, and while it lasts everything else is quieter
 export function shriek(vol = 1) {
   held?.stop(0.01); held = play('note', { bus: 'solid', vol: vol * 0.88 }); if (!held) return null;
-  const t = ctx.currentTime, g = rest.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.setTargetAtTime(0.06, t, 0.006); g.setTargetAtTime(1, t + NOTE + 0.3, 0.5); return held;
+  const t = ctx.currentTime, g = rest.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.setTargetAtTime(0.3, t, 0.006); g.setTargetAtTime(1, t + NOTE + 0.05, 0.3); return held;
 }
 export const move = (p, v) => { if (p.positionX) { p.positionX.value = v.x; p.positionY.value = v.y; p.positionZ.value = v.z; } else p.setPosition(v.x, v.y, v.z); };
 const F = new V3(), U = new V3();
