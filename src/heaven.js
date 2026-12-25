@@ -1,4 +1,4 @@
-// ===== MAP 2's rules. Seven strawberries, and somebody who wants them. While he's patient the sun's coming up and he only moves when nobody's looking.
+// ===== THE LAST MAP's rules. Seven strawberries, and somebody who wants them. While he's patient the sun's coming up and he only moves when nobody's looking.
 // When his patience runs out everything goes red, his face opens, and the game shuts. (Not "you lose": the page really goes away.)
 import * as THREE from '../vendor/three.module.min.js';
 import { V3, clamp, lerp, smooth, damp, rand, pick, shuffle, deltaAngle } from './util.js';
@@ -6,6 +6,7 @@ import { G, mat } from './gfx.js';
 import { buildClouds, Berry, FALL, ISLES } from './clouds.js';
 import { Angel, eyeTex } from './angel.js';
 import { play } from './audio.js';
+import { CLOUDS, TITLE, nextMap } from './maps.js';
 import { headWorld, headWorldQ, forward, handWorld, gorilla, teleport, walk } from './locomotion.js';
 
 export const COUNT = 7, TIME = 130, MORE = 18;   // how many, how long he waits, and how many seconds each one buys you
@@ -20,11 +21,12 @@ export const SKY = {   // (the same moods as the woods have, up here)
 const THANKS = ['he can smell them', 'he likes the red ones', "don't look away from him", 'have you been here before?', 'he is counting them', 'one more'];
 export class Heaven {
   constructor(g) {
-    this.g = g; this.root = new THREE.Group(); g.scene.add(this.root); this.c = buildClouds(this.root); this.angel = new Angel(this.root); this.ghost = new Angel(this.root); this.eyeT = eyeTex(); this.berries = []; this.spots = []; this.taken = []; this.end = 0; this.p = 1; this.wake = 0; this.wakeGoal = 0; this.safe = null; this.found = 0;
+    this.g = g; this.moods = SKY; this.torch = 0; this.root = new THREE.Group(); g.scene.add(this.root); this.c = buildClouds(this.root); this.angel = new Angel(this.root); this.ghost = new Angel(this.root); this.eyeT = eyeTex(); this.berries = []; this.spots = []; this.taken = []; this.end = 0; this.p = 1; this.wake = 0; this.wakeGoal = 0; this.safe = null; this.found = 0;
     const bd = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.22), mat({ map: g.boardTex, blend: true, color: [0.25, 0.2, 0.35], double: true })); bd.applyMatrix4(this.c.board); this.root.add(bd); this.hole = new THREE.Mesh(new THREE.PlaneGeometry(1, 2.12), mat({ keep: true, color: [0, 0, 0], emit: 1, fogK: 0, double: true })); this.hole.visible = false; this.root.add(this.hole);
   }
   // ---- starting
   choose() { const ks = shuffle(Object.keys(ISLES).filter(k => k !== 'start' && k !== 'top')), at = k => [k, Math.floor(Math.random() * this.c.spots[k].length)]; return [at('top'), ...ks.slice(0, COUNT - 1).map(at), at(ks[COUNT - 1])]; }   // (one is always at his feet. The last one isn't a strawberry)
+  fresh() { return { map: CLOUDS, spots: this.choose() }; }
   ok(s) { return Array.isArray(s) && s.length === COUNT + 1 && s.every(q => Array.isArray(q) && this.c.spots[q[0]]?.[q[1]]); }
   reset(spots) {
     const g = this.g; g.quit(); for (const b of this.berries) b.dispose(); this.spots = this.ok(spots) ? spots : this.choose(); this.berries = this.spots.map(([k, i], n) => new Berry(this.root, this.c.T, null, this.c.spots[k][i], n, n === COUNT ? this.eyeT : null)); this.taken = []; this.found = g.notes = 0; this.end = g.t + TIME; this.p = 1; this.told = 0; this.wake = this.wakeGoal = 0;
@@ -36,7 +38,7 @@ export class Heaven {
     const g = this.g; this.reset(w?.spots); g.phase = g.world = 'calm'; g.start = g.t; g.deaths = 0; g.arms.root.visible = true; g.spawn(); g.veil.a = 1; g.veil.col = [1, 1, 1]; g.veil.to(0, 0.9, [1, 1, 1]); g.board();
     g.loops.heaven = play('heaven', { loop: true, bus: 'amb', vol: 1 }); g.loops.hum = play('hum', { loop: true, at: this.angel.headPos(), vol: 0, ref: 1.6, roll: 1.6 }); g.say([[`FIND ${COUNT} STRAWBERRIES`, 62, '#ff5a6a'], ['before he gets mad', 44, '#ffffff']], 6, 1.8); if (w) this.sync(w);
   }
-  state(to) { return { to, map: 2, spots: this.spots, taken: this.taken, left: this.end - this.g.t }; }
+  state(to) { return { to, map: CLOUDS, spots: this.spots, taken: this.taken, left: this.end - this.g.t }; }
   sync(w, back) {
     const g = this.g; if (back && String(w.spots) !== String(this.spots)) { this.reset(w.spots); g.phase = g.world = 'calm'; } for (const i of w.taken || []) { const b = this.berries[i]; if (b && b.on) { b.on = false; b.k = 0; this.taken.push(i); if (!b.bad) this.found++; } } g.notes = this.found; if (Number.isFinite(w.left)) this.end = g.t + clamp(w.left, 1, TIME); this.count(); if (this.found >= COUNT) this.happy();
   }
@@ -113,7 +115,7 @@ export class Heaven {
   win() {
     const g = this.g; if (g.phase === 'won') return; g.quit(); g.phase = g.world = 'won'; g.frozen = true; const secs = Math.round(g.t - g.start), time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`; g.stopLoops();
     g.run((function* () { g.setMood('door', 4); g.veil.to(1, 2.2, [1, 1, 1]); play('win', { vol: 0.9 }); yield* g.wait(1.4); g.said = null; g.say([['YOU GOT OUT', 96, '#e8485c']], 2.4); yield* g.wait(3.6); this.angel.hide(); g.setMood('white', 99); g.spawn(); g.say([["he's still hungry", 54, '#e8485c']], 1.5); yield* g.wait(1.9); g.veil.a = 0; g.veil.to(0, 30); yield* this.leap(g.ahead(3.4)); this.ghost.hide(); g.veil.a = 1; g.veil.to(1, 30, [0, 0, 0]); yield* g.wait(1.1);
-      g.said = null; g.say([['MAP 2 SURVIVED', 78, '#ffd76a'], [`${time}   jumped on ${g.deaths} time${g.deaths === 1 ? '' : 's'}`, 42], ['next: the woods', 42]], 6); yield* g.wait(7); g.want = 1; g.begin(); }).call(this));
+      g.said = null; g.say([[`MAP ${CLOUDS} SURVIVED`, 78, '#ffd76a'], [`${time}   jumped on ${g.deaths} time${g.deaths === 1 ? '' : 's'}`, 42], [`next: ${TITLE[nextMap(CLOUDS)]}`, 42]], 6); yield* g.wait(7); g.want = nextMap(CLOUDS); g.begin(); }).call(this));
   }
   quit() { this.ghost.hide(); this.ghost.shake = 0; this.ghost.anger = this.ghost.angerGoal = 0; this.hole.visible = false; for (const d of this.c.doors) d.goal = 0; if (this.g.phase === 'calm') this.hush(false); }
   menu(cam) { this.reset(); this.angel.show(this.c.home.pos.x, this.c.home.pos.y, this.c.home.pos.z, this.c.home.yaw); }

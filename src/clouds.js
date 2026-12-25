@@ -1,4 +1,4 @@
-// ===== MAP 2: THE CLOUDS. White stairs in a very blue sky, and nine places that nearly look like somewhere you've been.
+// ===== THE LAST MAP: THE CLOUDS. White stairs in a very blue sky, and nine places that nearly look like somewhere you've been.
 // A picture of a dream: a playground, doors with nothing behind them, an empty pool, a hill, a bedroom, a birthday, some columns, the moon.
 import * as THREE from '../vendor/three.module.min.js';
 import { V3, UP, DOWN, rng, fbm, vnoise, smooth, clamp, lerp } from './util.js';

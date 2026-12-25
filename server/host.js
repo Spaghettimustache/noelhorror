@@ -2,7 +2,7 @@
 // No packages: only Node itself. Run it with  node server/host.js  and open http://localhost:8787
 // Rooms live in memory only. Nothing anybody says or does is written down: voices are passed on and forgotten.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), zlib = require('zlib');
-const PORT = process.env.PORT || 8787, ROOT = path.join(__dirname, '..'), MAX_IN_ROOM = 8, MAX_MESSAGE = 16 * 1024, VERSION = 1;
+const PORT = process.env.PORT || 8787, ROOT = path.join(__dirname, '..'), MAX_IN_ROOM = 8, MAX_MESSAGE = 16 * 1024, VERSION = 2;
 
 // ---- the game page
 const OPEN = /^\/(index\.html|style\.css|servers\.js|app\.webmanifest|(src|vendor|fonts|audio|icons)\/[\w.-]+)$/;   // (only these: nothing else in the folder is served)
@@ -44,7 +44,7 @@ function heard(p, text) {
   let m; try { m = JSON.parse(text); } catch { return; } if (!m || typeof m !== 'object') return; const r = p.room;
   if (m.t === 'hi') return join(p, m); if (m.t === 'bye') return leave(p); if (!r) return;
   if (m.t === 's') { if (!Array.isArray(m.s) || m.s.length > 40) return; p.heard = Date.now(); const out = JSON.stringify({ t: 's', id: p.id, s: m.s, n: r.host === p.id && Array.isArray(m.n) ? m.n.slice(0, 12) : undefined }); for (const q of r.players.values()) if (q !== p && q.playing && q.socket.writableLength < 65536) say(q, out); return; }   // (where everyone is: skipped for anyone who can't keep up)
-  if (m.t === 'play') { p.playing = !!m.on; p.map = m.map === 2 ? 2 : 1; p.heard = Date.now(); tellRoom(r, { t: 'play', id: p.id, on: p.playing, map: p.map }, p); return pickHost(r); }
+  if (m.t === 'play') { p.playing = !!m.on; p.map = Number.isInteger(m.map) && m.map > 0 && m.map < 100 ? m.map : 1; p.heard = Date.now(); tellRoom(r, { t: 'play', id: p.id, on: p.playing, map: p.map }, p); return pickHost(r); }
   if (m.t === 'me') { p.name = cleanName(m.name); p.skin = cleanSkin(m.skin); return tellRoom(r, { t: 'me', ...card(p) }, p); }
   if (m.t === 'e') { const isHost = r.host === p.id; if (!(ANYONE.has(m.e) || (HOST_ONLY.has(m.e) && isHost))) return; m.from = p.id; const s = JSON.stringify(m); if (['hello', 'take', 'seen'].includes(m.e)) { const h = r.players.get(r.host); if (h) say(h, s); } else if (m.to) { const q = r.players.get(m.to | 0); if (q) say(q, s); } else tellRoom(r, m, p); }
 }

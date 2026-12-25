@@ -1,4 +1,4 @@
-// ===== THE ANGEL of map 2. While he's patient: porcelain, eyes shut, a small smile, six white wings. He only ever moves when you aren't looking.
+// ===== THE ANGEL of the last map. While he's patient: porcelain, eyes shut, a small smile, six white wings. He only ever moves when you aren't looking.
 // When he isn't patient any more: his face opens down the middle, like a cupboard. (He has the same handles as NOEL, so game.js can throw him at you the same way.)
 import * as THREE from '../vendor/three.module.min.js';
 import { V3, Q, UP, clamp, lerp, smooth, damp, rng, rand, lookBasis } from './util.js';

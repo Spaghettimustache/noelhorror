@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#05070c">
   <title>NOEL</title>
-  <meta name="claude:search" content="A 3D dreamcore horror game at sunrise, with Gorilla Tag style arm movement in VR and walking on a computer or phone. You play alone or type a room code to play with friends and talk to them. Map 1 is a snowy forest: find four yellow lanterns, take the note from each and escape through the door in a big dead tree while a tall antlered monster hunts you. Map 2 is pink and orange clouds with stairs, doors and a playground: find seven strawberries before an angel gets mad, everything turns red and the page closes. Full of jump scares, like a VR gorilla horror fangame.">
-  <meta name="description" content="A VR horror game with gorilla movement. Four lanterns in the woods. Seven strawberries in the clouds. Don't make him mad.">
+  <meta name="claude:search" content="A 3D dreamcore horror game at sunrise, with Gorilla Tag style arm movement in VR and walking on a computer or phone. You play alone or type a room code to play with friends and talk to them. Map 1 is a snowy forest: find four yellow lanterns, take the note from each and escape through the door in a big dead tree while a tall antlered monster hunts you. Map 2 is an empty school at dawn: find seven random numbers hidden in different rooms every night while the monster walks the corridors, then run for the front door. Map 3, always the last one, is pink and orange clouds with stairs, doors and a playground: find seven strawberries before an angel gets mad, everything turns red and the page closes. Full of jump scares, like a VR gorilla horror fangame.">
+  <meta name="description" content="A VR horror game with gorilla movement. Four lanterns in the woods. Seven numbers in the school. Seven strawberries in the clouds. Don't make him mad.">
   <link rel="manifest" href="app.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -37,7 +37,7 @@
   </section>
   <section id="ready" hidden>
     <div id="room"><p class="small">Room code</p><p id="big"></p><ul id="who"></ul><div class="row"><button id="mic" class="tag thin">Turn on your mic</button><button id="invite" class="tag thin">Invite</button></div><div id="meter" hidden><i></i></div><p id="micNote" class="small" role="status"></p></div>
-    <div id="maps" role="radiogroup" aria-label="Map"><button type="button" role="radio" data-map="1" aria-checked="true"><img src="icons/map1.png" alt="" width="160" height="90"><span>1. The Woods</span></button><button type="button" role="radio" data-map="2" aria-checked="false"><img src="icons/map2.png" alt="" width="160" height="90"><span>2. The Clouds</span></button></div>
+    <div id="maps" role="radiogroup" aria-label="Map"><button type="button" role="radio" data-map="1" aria-checked="true"><img src="icons/map1.png" alt="" width="160" height="90"><span>1. The Woods</span></button><button type="button" role="radio" data-map="2" aria-checked="false"><img src="icons/map2.png" alt="" width="160" height="90"><span>2. The School</span></button><button type="button" role="radio" data-map="3" aria-checked="false"><img src="icons/map3.png" alt="" width="160" height="90"><span>3. The Clouds</span></button></div>
     <p id="line"></p>
     <div id="go"><button id="vr" class="tag red" hidden>Enter VR</button><button id="flat" class="tag" disabled>Waking up&hellip;</button></div>
     <div id="opts">
@@ -57,6 +57,7 @@
   </section>
 </main>
 <div id="hud" hidden><span>N</span><span>O</span><span>E</span><span>L</span></div>
+<div id="digits" hidden><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
 <div id="berries" hidden><div><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div><p><i id="patience"></i></p></div>
 <button id="take" class="tag" hidden>Take the note</button>
 <p id="keys" hidden></p>
