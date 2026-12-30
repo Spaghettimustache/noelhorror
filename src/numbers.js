@@ -19,7 +19,7 @@ export class School {
     this.g = g; this.root = new THREE.Group(); g.scene.add(this.root); this.c = buildSchool(this.root, g.f); this.digits = []; this.spots = []; this.nums = []; this.taken = []; this.found = 0; this.want = null; this.path = null;
     const bd = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.21), mat({ map: g.boardTex, blend: true, emit: 0.3 })); bd.applyMatrix4(this.c.board); this.root.add(bd);
     this.torch = 0.7; this.wind = 0.35; this.drone = 0.55; this.grace = 2.2; this.foot = 'wood'; this.stay = 'you keep your numbers. wake up.'; this.scares = ['Rush', 'Rush', 'Rush', 'Drop', 'Blackout', 'Behind', 'Runner'];
-    this.moods = { calm: { mono: 0, tint: [1, 1, 1], fog: [0.13, 0.075, 0.115], glow: [0.6, 0.3, 0.13], d: 0.036, amb: [0.3, 0.245, 0.335], low: [0.2, 0.145, 0.165], sun: [2.5, 1.3, 0.55], sky: [1, 1, 1] } };
+    this.moods = { calm: { mono: 0, tint: [1, 1, 1], fog: [0.13, 0.075, 0.115], glow: [0.6, 0.3, 0.13], d: 0.036, amb: [0.34, 0.262, 0.32], low: [0.225, 0.155, 0.165], sun: [2.5, 1.27, 0.5], sky: [1, 1, 1] } };
   }
   // ---- starting
   choose() {   // seven different rooms, a place in each, and seven different numbers. Nothing that was used last night

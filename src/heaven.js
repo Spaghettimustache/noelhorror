@@ -11,7 +11,7 @@ import { headWorld, headWorldQ, forward, handWorld, gorilla, teleport, walk } fr
 
 export const COUNT = 7, TIME = 130, MORE = 18;   // how many, how long he waits, and how many seconds each one buys you
 const PARTS = ['fog', 'glow', 'amb', 'low', 'sun', 'sky'];
-const DAWN = { fog: [0.86, 0.56, 0.58], glow: [1.2, 0.74, 0.36], amb: [0.44, 0.38, 0.6], low: [0.36, 0.25, 0.38], sun: [1.36, 0.7, 0.3], sky: [1, 1, 1] }, ROSE = { fog: [0.84, 0.36, 0.44], glow: [1.2, 0.5, 0.3], amb: [0.46, 0.3, 0.48], low: [0.34, 0.17, 0.26], sun: [1.5, 0.52, 0.26], sky: [1.02, 0.7, 0.76] }, RUST = { fog: [0.52, 0.13, 0.13], glow: [1.1, 0.26, 0.1], amb: [0.36, 0.17, 0.23], low: [0.26, 0.08, 0.1], sun: [1.4, 0.28, 0.12], sky: [0.86, 0.34, 0.32] };
+const DAWN = { fog: [0.86, 0.56, 0.58], glow: [1.24, 0.74, 0.32], amb: [0.47, 0.37, 0.54], low: [0.38, 0.25, 0.34], sun: [1.42, 0.7, 0.28], sky: [1, 1, 1] }, ROSE = { fog: [0.84, 0.36, 0.44], glow: [1.2, 0.5, 0.3], amb: [0.46, 0.3, 0.48], low: [0.34, 0.17, 0.26], sun: [1.5, 0.52, 0.26], sky: [1.02, 0.7, 0.76] }, RUST = { fog: [0.52, 0.13, 0.13], glow: [1.1, 0.26, 0.1], amb: [0.36, 0.17, 0.23], low: [0.26, 0.08, 0.1], sun: [1.4, 0.28, 0.12], sky: [0.86, 0.34, 0.32] };
 export const SKY = {   // (the same moods as the woods have, up here)
   calm: { mono: 0, tint: [1, 0.12, 0.12], d: 0.0095, ...Object.fromEntries(PARTS.map(q => [q, DAWN[q].slice()])) },
   red: { mono: 1, tint: [1.1, 0.012, 0.03], fog: [0.3, 0.3, 0.3], glow: [0.75, 0.75, 0.75], d: 0.02, amb: [0.32, 0.32, 0.32], low: [0.16, 0.16, 0.16], sun: [0.55, 0.55, 0.55], sky: [0.62, 0.62, 0.62] },
