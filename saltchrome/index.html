@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Salt &amp; Chrome</title>
+<meta name="claude:search" content="Salt & Chrome is an original open-world 3D driving game set at sunrise in the invented seaside city of Port Halcyon. The player drives, crashes, jumps ramps, runs parcels across town, gets out and walks, takes other cars and shakes off the police. It has glossy cars that dent, wet roads with reflections, traffic, crowds and slow motion, and plays with keyboard, mouse, gamepad or touch.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#f3a26b">
+<style>
+@font-face{font-family:Shoulders;font-weight:900;font-display:block;src:url(fonts/shoulders-900.woff2) format("woff2")}
+@font-face{font-family:Shoulders;font-weight:700;font-display:block;src:url(fonts/shoulders-700.woff2) format("woff2")}
+@font-face{font-family:Saira;font-weight:500;font-display:swap;src:url(fonts/saira-500.woff2) format("woff2")}
+:root{--salt:#fff6e8;--ink:#0d2b33;--deep:#0f3f49;--dawn:#f3a26b;--coral:#f2542d;--sea:#5fd3c4;--dis:Shoulders,"Arial Narrow",Impact,sans-serif;color-scheme:dark}
+*{box-sizing:border-box;min-width:0;margin:0}
+html,body{height:100%;overflow:hidden;background:var(--deep);color:var(--salt);font:500 16px/1.4 Saira,"Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+:focus-visible{outline:3px solid var(--sea);outline-offset:3px}
+.hide{display:none!important}
+.layer{position:fixed;inset:0;padding:max(20px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left))}
+
+/* loading: a poster of the boulevard at sunrise */
+#load{background:var(--dawn);z-index:30;transition:opacity .9s;overflow:hidden;padding:0}
+#load svg{position:absolute;inset:0;width:100%;height:100%}
+#load .txt{position:absolute;left:max(28px,5vw);bottom:max(28px,6vh);right:max(28px,5vw);max-width:560px}
+.logo{font:900 clamp(64px,min(13vw,23vh),176px)/.86 var(--dis);letter-spacing:-.012em;text-transform:uppercase}
+#load .bar{height:10px;margin:26px 0 10px;background:#0d2b3355;border-radius:5px;overflow:hidden}
+#load .bar i{display:block;height:100%;width:100%;transform:scaleX(0);transform-origin:left;background:var(--salt);border-radius:5px;transition:transform .25s}
+#load p{display:flex;justify-content:space-between;gap:16px;font-size:17px}
+#load.done{opacity:0;pointer-events:none}
+
+/* title */
+#title{z-index:20;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:max(32px,7vh);padding-left:max(28px,5vw);background:linear-gradient(75deg,#0d2b33d9 0,#0d2b3370 34%,#0d2b3300 60%)}
+#title p{max-width:30em;margin:18px 0 24px;font-size:18px;text-shadow:0 1px 8px #0008}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.b{min-height:52px;padding:8px 24px 10px;font:700 27px/1 var(--dis);background:#0d2b33cc;border-radius:4px;transition:background .15s,transform .1s}
+.b:hover{background:#17505c}.b:active{transform:translateY(1px)}
+.b.go{background:var(--coral);padding-inline:44px;font-weight:900;font-size:34px;min-height:64px}.b.go:hover{background:#ff6a42}
+
+/* panels */
+.sheet{z-index:25;background:#0a2229b8;display:grid;place-items:center;overflow:auto}
+.sheet>div{width:min(660px,100%);background:var(--deep);border-radius:8px;padding:clamp(20px,3.4vw,34px);max-height:100%;overflow:auto;box-shadow:0 20px 60px #0007}
+h2{font:900 46px/.95 var(--dis);margin-bottom:18px}
+.set{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);align-items:center;gap:10px 18px;padding:9px 0;border-top:1px solid #ffffff1c}
+.set:first-of-type{border:0}.set small{display:block;opacity:.72;font-size:14px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}.seg button{flex:1 0 auto;min-height:44px;padding:4px 12px;background:#0d2b33;border-radius:4px}.seg button[aria-pressed=true]{background:var(--salt);color:var(--ink)}
+input[type=range]{width:100%;height:44px;accent-color:var(--coral);background:none}
+kbd{display:inline-block;min-width:30px;text-align:center;padding:2px 8px 3px;margin:1px;border-radius:4px;background:var(--salt);color:var(--ink);font:500 15px/1.4 Saira,sans-serif}
+.keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 26px}.keys div{display:flex;justify-content:space-between;gap:12px;align-items:center;border-top:1px solid #ffffff1c;padding-top:7px}.keys span{text-align:right}
+@media(max-width:600px){.keys,.set{grid-template-columns:minmax(0,1fr)}}
+
+/* on the road */
+#hud{z-index:10;pointer-events:none;text-shadow:0 1px 3px #000a,0 0 14px #0005;transition:opacity .4s}
+#map{position:absolute;left:max(20px,env(safe-area-inset-left));bottom:max(20px,env(safe-area-inset-bottom));width:clamp(120px,17vmin,190px);aspect-ratio:1;border-radius:50%;box-shadow:0 0 0 4px #0d2b33d0,0 0 0 5px #ffffff55,0 6px 22px #0007}
+#spd{position:absolute;right:max(24px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));text-align:right;width:210px}
+#spd b{font:900 clamp(68px,12vmin,112px)/.8 var(--dis);font-variant-numeric:tabular-nums;display:inline-block}
+#spd em{font:700 24px/1 var(--dis);margin-left:6px;opacity:.9}
+.rev,.slo,.dam{height:6px;border-radius:3px;background:#0d2b3399;overflow:hidden;margin-top:8px}.rev i,.slo i,.dam i{display:block;height:100%;transform-origin:left;background:var(--salt)}
+.slo i{background:var(--sea)}.dam i{background:var(--coral)}.lab{display:flex;justify-content:space-between;font-size:14px;margin-top:6px;line-height:1}
+#cash{position:absolute;right:max(24px,env(safe-area-inset-right));top:max(18px,env(safe-area-inset-top));text-align:right}
+#cash b{font:900 44px/.9 var(--dis);display:block;font-variant-numeric:tabular-nums}
+#heat{display:flex;gap:4px;justify-content:flex-end;margin-top:9px}#heat i{width:28px;height:13px;border-radius:3px;background:#0d2b3388;box-shadow:inset 0 0 0 1px #ffffff40}
+#heat i.r{background:#ff3b2f;box-shadow:0 0 12px #ff3b2faa}#heat i.u{background:#3d8bff;box-shadow:0 0 12px #3d8bffaa}#heat.blink i.on{animation:bl .5s steps(2) infinite}@keyframes bl{50%{opacity:.25}}
+#law{font-size:15px;margin-top:6px;min-height:1.4em}
+#job{position:absolute;left:max(22px,env(safe-area-inset-left));top:max(18px,env(safe-area-inset-top));max-width:min(330px,52vw)}
+#job b{font:900 32px/.95 var(--dis);display:block}#job span{display:block;margin-top:3px}#job .tm{font:900 46px/.9 var(--dis);font-variant-numeric:tabular-nums}
+#say{position:absolute;left:50%;top:19%;transform:translateX(-50%);text-align:center;width:min(640px,86vw)}
+#say b{display:block;font:900 clamp(42px,7.4vmin,76px)/.9 var(--dis)}#say span{font-size:19px;display:inline-block;margin-top:6px}
+#say.cash b,#say.good b{color:var(--sea)}#say.bad b{color:#ff8a6c}#say.in{animation:pop .35s cubic-bezier(.2,1.4,.5,1)}@keyframes pop{from{opacity:0;transform:translateX(-50%) translateY(14px)}}
+#tip{position:absolute;left:50%;bottom:max(26px,5vh);transform:translateX(-50%);background:#0d2b33c4;border-radius:5px;padding:8px 16px;text-align:center;max-width:min(620px,60vw);text-shadow:none}
+#fps{position:absolute;left:50%;top:6px;transform:translateX(-50%);font-size:14px}
+#out{z-index:18;display:grid;place-items:center;text-align:center;background:#0a2229;opacity:0;pointer-events:none;transition:opacity .7s}#out.on{opacity:.86}#out b{display:block;font:900 clamp(70px,15vmin,170px)/.85 var(--dis)}#out span{font-size:20px}
+#big{z-index:22;background:#0a2229e6;display:grid;place-items:center;padding:16px}#big canvas{width:min(94vw,86vh);height:auto;border-radius:6px}
+#wide{position:fixed;inset:0;pointer-events:none;z-index:9}#wide::before,#wide::after{content:"";position:absolute;left:0;right:0;height:8vh;background:#000;transform:scaleY(0);transition:transform .35s}#wide::before{top:0;transform-origin:top}#wide::after{bottom:0;transform-origin:bottom}#wide.on::before,#wide.on::after{transform:none}
+
+/* fingers */
+#touch{z-index:12;pointer-events:none;padding:0}#touch>*{pointer-events:auto;touch-action:none}
+.t{position:absolute;width:var(--s,68px);height:var(--s,68px);border-radius:50%;background:#0d2b3399;box-shadow:inset 0 0 0 2px #ffffff66;font:700 19px/1 var(--dis);display:grid;place-items:center;padding:4px}.t.dn{background:#fff6e8cc;color:var(--ink)}
+#stick{position:absolute;left:max(20px,env(safe-area-inset-left));bottom:max(20px,env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;background:#0d2b3366;box-shadow:inset 0 0 0 2px #ffffff55}#stick i{position:absolute;left:45px;top:45px;width:60px;height:60px;border-radius:50%;background:#fff6e8c8}
+body.touch #map{left:max(16px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));bottom:auto;width:112px}body.touch #job{left:calc(max(16px,env(safe-area-inset-left)) + 128px);max-width:36vw}body.touch #job b{font-size:24px}body.touch #job span{font-size:14px}body.touch #job .tm{font-size:32px}
+body.touch #spd{right:auto;left:50%;transform:translateX(-50%);bottom:10px;text-align:center;width:150px}body.touch #spd b{font-size:58px}body.touch #spd .lab{display:none}body.touch #tip{bottom:120px;font-size:15px}body.touch #cash{top:max(64px,env(safe-area-inset-top))}body.touch #cash b{font-size:34px}
+@media(max-width:700px){body:not(.touch) #spd{width:150px}#cash b{font-size:36px}#heat i{width:22px}body.touch #say{top:30%}}
+@media(orientation:portrait){body.touch #spd{left:24px;transform:none;text-align:left;bottom:192px;width:124px}body.touch #job{left:16px;top:138px;max-width:62vw}body.touch #tip{bottom:330px;max-width:86vw}}
+@media(max-height:480px){#title p{margin:8px 0 12px}.logo{font-size:72px}.b{min-height:44px}.b.go{min-height:50px;font-size:28px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Game view"></canvas>
+<div id="wide"></div>
+
+<section id="load" class="layer">
+  <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5aa6a8"/><stop offset=".45" stop-color="#f6c48d"/><stop offset=".72" stop-color="#f58a55"/></linearGradient><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f9a060"/><stop offset="1" stop-color="#1c6670"/></linearGradient></defs>
+    <path fill="url(#g1)" d="M0 0h1600v900H0z"/><circle cx="1130" cy="500" r="118" fill="#fff0c9"/><path fill="url(#g2)" d="M0 540h1600v360H0z"/>
+    <path fill="#fff0c9" opacity=".85" d="M1030 556h200l-14 9h-172zM1000 582h262l-22 10h-214zM1052 612h160l-10 11h-138zM960 646h340l-34 13H998zM1034 686h196l-16 15h-160z"/>
+    <path fill="#d9714a" d="M0 540V404h70v-60h54v-52h46v52h42v96h38V300h80v-74h16v74h52v130h34v-70h84v90h40v-54h70v80h52v64z"/><path fill="#b9543a" d="M0 540v-84h40v-38h84v70h60v-96h92v96h44v-50h96v66h70v36z"/>
+    <path fill="#123c46" d="M0 640c380-52 700-40 960 10 250 48 440 66 640 60v190H0z"/><path fill="#0d2b33" d="M0 730c420-54 860-26 1600 80v90H0z"/>
+    <g fill="#0d2b33"><path d="M1390 806c6-170-4-320-48-450l20-8c52 130 66 280 60 460z"/><path d="M1352 350c-70-62-150-62-202-14 72-14 128-8 176 22-66 6-112 40-128 96 46-46 92-66 142-74-24 40-30 90-8 140 8-56 22-98 44-128 40 26 66 66 74 120 22-66 0-120-46-142 56 0 104 20 144 66-10-70-62-106-128-106 40-30 88-40 150-28-56-48-144-38-196 28 0-54 28-90 72-116-66 0-106 48-94 136z"/></g>
+    <g transform="translate(690 690)"><path fill="#f2542d" d="M12 92c4-26 40-34 108-40 50-40 92-52 168-50 62 2 98 22 134 52 60 6 92 16 96 46l-8 22H20z"/><path fill="#0d2b33" d="M146 52c36-28 72-38 122-38v38zM282 14c50 0 78 14 108 38H282z"/><path fill="#ffd9a0" d="M296 14c42 2 66 14 92 38h-36z" opacity=".6"/><g fill="#0d2b33"><circle cx="112" cy="122" r="37"/><circle cx="424" cy="122" r="37"/></g><g fill="#fff6e8"><circle cx="112" cy="122" r="17"/><circle cx="424" cy="122" r="17"/></g></g>
+  </svg>
+  <div class="txt"><h1 class="logo">Salt &amp;<br>Chrome</h1><div class="bar"><i id="pb"></i></div><p><span id="pt" role="status">Waking the city up</span><span id="pn">0%</span></p></div>
+</section>
+
+<section id="title" class="layer hide">
+  <h1 class="logo">Salt &amp;<br>Chrome</h1>
+  <p>Six in the morning in Port Halcyon. The rain has just stopped, the sun is coming up over the sea, and the whole city is yours to drive.</p>
+  <div class="row"><button class="b go" id="play">Drive</button><button class="b" id="oset">Settings</button><button class="b" id="okey">Controls</button></div>
+</section>
+
+<section id="hud" class="layer hide" aria-live="off">
+  <div id="job"></div>
+  <div id="cash"><b id="money">$0</b><div id="heat" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><div id="law"></div></div>
+  <canvas id="map" width="360" height="360"></canvas>
+  <div id="spd"><b id="mph">0</b><em>mph</em><div class="rev"><i id="rev"></i></div><div class="lab"><span>Slow motion</span><span>Bodywork</span></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="slo"><i id="slo"></i></div><div class="dam"><i id="dam"></i></div></div></div>
+  <div id="say"></div><div id="tip" class="hide"></div><div id="fps" class="hide"></div>
+</section>
+
+<section id="touch" class="layer hide">
+  <div id="stick"><i></i></div>
+  <button class="t" data-t="gas" style="--s:92px;right:max(18px,env(safe-area-inset-right));bottom:96px">Gas</button>
+  <button class="t" data-t="brk" style="--s:74px;right:calc(max(18px,env(safe-area-inset-right)) + 104px);bottom:26px">Brake</button>
+  <button class="t" data-t="hand" style="right:calc(max(18px,env(safe-area-inset-right)) + 12px);bottom:20px">Drift</button>
+  <button class="t" data-t="slow" style="--s:60px;right:calc(max(18px,env(safe-area-inset-right)) + 112px);bottom:112px">Slow</button>
+  <button class="t" data-t="horn" style="--s:54px;right:calc(max(18px,env(safe-area-inset-right)) + 24px);bottom:200px">Horn</button>
+  <button class="t" data-a="enter" style="--s:60px;right:calc(max(18px,env(safe-area-inset-right)) + 92px);bottom:184px">Get out</button>
+  <button class="t" data-a="flip" style="--s:48px;right:calc(max(18px,env(safe-area-inset-right)) + 166px);bottom:176px">Flip</button>
+  <button class="t" data-a="cam" style="--s:44px;right:max(16px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top))">Cam</button>
+  <button class="t" data-a="pause" style="--s:44px;right:calc(max(16px,env(safe-area-inset-right)) + 54px);top:max(12px,env(safe-area-inset-top))">Menu</button>
+  <button class="t" data-a="map" style="--s:44px;right:calc(max(16px,env(safe-area-inset-right)) + 108px);top:max(12px,env(safe-area-inset-top))">Map</button>
+</section>
+
+<section id="out" class="layer"><div><b></b><span></span></div></section>
+<section id="big" class="layer hide"><canvas id="bigc" width="1200" height="1200"></canvas></section>
+
+<section id="pause" class="layer sheet hide" role="dialog" aria-label="Paused"><div><h2>Paused</h2><div class="row"><button class="b go" id="resume">Carry on</button><button class="b" id="pset">Settings</button><button class="b" id="pkey">Controls</button><button class="b" id="again">Back to the seafront</button></div></div></section>
+
+<section id="set" class="layer sheet hide" role="dialog" aria-label="Settings"><div><h2>Settings</h2>
+  <div class="set"><div>Graphics<small id="gnote">Auto keeps it smooth on this device</small></div><div class="seg" id="s-gfx"></div></div>
+  <div class="set"><label for="s-vol">Sound</label><input type="range" id="s-vol" min="0" max="1" step=".05"></div>
+  <div class="set"><label for="s-mus">Radio</label><input type="range" id="s-mus" min="0" max="1" step=".05"></div>
+  <div class="set"><div>Blood</div><div class="seg" id="s-blood"></div></div>
+  <div class="set"><div>Police</div><div class="seg" id="s-law"></div></div>
+  <div class="set"><div>Slow motion on jumps and big crashes</div><div class="seg" id="s-slow"></div></div>
+  <div class="set"><div>Wet roads</div><div class="seg" id="s-wet"></div></div>
+  <div class="set"><label for="s-sens">Camera speed</label><input type="range" id="s-sens" min=".3" max="2.2" step=".1"></div>
+  <div class="set"><div>Up and down reversed</div><div class="seg" id="s-inv"></div></div>
+  <div class="set"><div>Show frame rate</div><div class="seg" id="s-fps"></div></div>
+  <div class="row" style="margin-top:20px"><button class="b go back">Done</button></div></div></section>
+
+<section id="keys" class="layer sheet hide" role="dialog" aria-label="Controls"><div><h2>Controls</h2><div class="keys">
+  <div><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Drive or walk</span></div><div><span><kbd>Space</kbd></span><span>Handbrake, jump on foot</span></div>
+  <div><span><kbd>F</kbd></span><span>Get in or out, take a car</span></div><div><span><kbd>Shift</kbd></span><span>Slow motion, run on foot</span></div>
+  <div><span><kbd>Mouse</kbd></span><span>Look around</span></div><div><span><kbd>C</kbd></span><span>Change camera</span></div>
+  <div><span><kbd>H</kbd></span><span>Horn, or siren</span></div><div><span><kbd>R</kbd></span><span>Roll the car back over</span></div>
+  <div><span><kbd>N</kbd></span><span>Next radio station</span></div><div><span><kbd>M</kbd></span><span>City map</span></div>
+  <div><span><kbd>B</kbd></span><span>Look behind</span></div><div><span><kbd>G</kbd></span><span>Drop the job, or get a new one</span></div>
+  <div><span><kbd>Esc</kbd></span><span>Pause</span></div><div><span>Gamepad</span><span>Triggers, stick, A drift, B slow, Y in or out</span></div>
+  </div><p style="margin-top:16px">In the air, the same keys tip and roll the car. Stop at a fuel station to fix the bodywork and change the paint; the police lose interest too, if they didn’t see you pull in.</p><div class="row" style="margin-top:20px"><button class="b go back">Done</button></div></div></section>
+
+<section id="fail" class="layer sheet hide" style="z-index:40"><div><h2>This needs 3D graphics</h2><p id="failt">Your browser couldn’t start WebGL 2. Try the latest Chrome, Edge, Firefox or Safari, and check that hardware acceleration is switched on.</p></div></section>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
