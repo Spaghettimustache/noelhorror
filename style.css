@@ -74,10 +74,10 @@ select { font: inherit; color: var(--ink); background: rgba(255, 246, 214, .5); 
 #list button.pick { flex: 1; min-width: 0; font: inherit; text-align: left; color: var(--ink); background: rgba(255, 246, 214, .34); border: 2px solid rgba(70, 51, 31, .5); border-radius: 2px; padding: 11px 12px 8px; min-height: 56px; cursor: pointer; }
 #list button.pick[aria-checked=true] { border-color: var(--blood); box-shadow: inset 0 0 0 1px var(--blood); }
 #list small { display: block; color: var(--pencil); overflow-wrap: anywhere; }
-/* three photos. He's been round the one you picked with something red */
-#maps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+/* four photos. He's been round the one you picked with something red */
+#maps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
 #maps button { position: relative; font: 400 23px/1 "Reenie Beanie", cursive; white-space: nowrap; text-align: center; color: var(--ink); background: #efe6cf; border: 0; padding: 6px 5px 5px; cursor: pointer; box-shadow: 0 3px 9px rgba(40, 20, 5, .55); transform: rotate(-2deg); }
-#maps button:nth-child(2) { transform: rotate(1.4deg); } #maps button:nth-child(3) { transform: rotate(-1deg); }
+#maps button:nth-child(2) { transform: rotate(1.4deg); } #maps button:nth-child(3) { transform: rotate(-1deg); } #maps button:nth-child(4) { transform: rotate(1.6deg); }
 #maps button:not([aria-checked=true]) img { filter: saturate(.9) brightness(.88); }
 #maps button[aria-checked=true]::after { content: ""; position: absolute; inset: -7px -6px -6px; border: 4px solid #b3150b; border-radius: 48% 52% 46% 54% / 13% 9% 14% 10%; transform: rotate(1.5deg); pointer-events: none; }
 #maps button:disabled { opacity: .4; cursor: default; }
@@ -107,6 +107,33 @@ select { font: inherit; color: var(--ink); background: rgba(255, 246, 214, .5); 
 .sky #stick, .sky #jump { border-color: rgba(255, 255, 255, .85); color: #fff; }
 .sky #jump { background: rgba(60, 60, 130, .4); }
 .sky #stick i { background: rgba(255, 255, 255, .8); }
+/* map 3: the spelling bee. His blackboard, on the page: how you're doing at the top, the word and the keys at the bottom */
+#bee { --slate: #1d3a30; --chalk: #eef2e6; pointer-events: none; }
+#beeTop { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); display: grid; grid-template-columns: auto auto; align-items: end; justify-content: start; gap: 8px 16px; color: var(--chalk); text-shadow: 0 0 5px #000, 0 0 2px #000; }
+#beeCount { font: 400 38px/.8 "Reenie Beanie", cursive; }
+#beeCandles { display: flex; gap: 9px; }
+#beeCandles i { position: relative; width: 11px; height: 22px; border-radius: 2px 2px 1px 1px; background: #6f6a5c; }
+#beeCandles .on { background: #efe3c2; }
+#beeCandles .on::before { content: ""; position: absolute; left: 1px; bottom: 23px; width: 9px; height: 15px; border-radius: 50% 50% 46% 46% / 70% 70% 30% 30%; background: radial-gradient(circle at 50% 78%, #fff6c8 22%, #ffb02e 60%, #ff6a1a); box-shadow: 0 0 14px 4px rgba(255, 150, 40, .55); }
+#beeTime { grid-column: 1 / -1; width: min(210px, 46vw); height: 9px; border-radius: 2px; background: rgba(10, 14, 12, .6); box-shadow: 0 0 0 2px rgba(238, 242, 230, .6); overflow: hidden; }
+#beeTime i { display: block; height: 100%; background: var(--chalk); transform-origin: 0 50%; }
+#beeTime.late i { background: #ff3a22; }
+#beePad { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px calc(6px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left)); display: grid; justify-items: center; gap: 8px; color: var(--chalk); background: linear-gradient(transparent, rgba(8, 14, 12, .82) 26px); }
+#beeClue { font: 400 30px/1 "Reenie Beanie", cursive; -webkit-text-stroke: .5px currentColor; color: #ffe07a; text-align: center; text-wrap: balance; }
+#beeWord { display: flex; justify-content: center; gap: 5px; width: 100%; min-height: 48px; }
+#beeWord b { flex: 0 1 38px; min-width: 0; font-size: 30px; line-height: 48px; font-weight: 400; text-align: center; border-bottom: 3px solid rgba(238, 242, 230, .5); }
+#beeWord .next { border-color: #ffe07a; }
+#beeWord.good b { color: #9be8a0; border-color: transparent; } #beeWord.bad b { color: #ff9a8e; border-color: transparent; }
+#beeHelp { font-size: 15px; margin-bottom: 10px; } #beeHelp:has(+ #beeKeys:not([hidden])) { display: none; }
+#beeKeys { width: 100%; max-width: 660px; display: grid; gap: 6px; pointer-events: auto; touch-action: none; }
+#beeKeys div { display: flex; justify-content: center; gap: 5px; }
+#beeKeys button { flex: 1 1 0; min-width: 0; max-width: 60px; height: 48px; padding: 4px 0 0; font: inherit; font-size: 23px; color: var(--chalk); background: var(--slate); border: 0; border-radius: 4px; box-shadow: inset 0 0 0 1.5px rgba(238, 242, 230, .28), 0 3px 0 #0c1a15; touch-action: none; }
+#beeKeys button.wide { flex-grow: 1.55; max-width: 93px; font-size: 15px; background: #12261f; } #beeKeys button.wide[data-k=back] { font-size: 24px; }
+#beeKeys button.done { max-width: 330px; font-size: 21px; color: #ffeed2; background: #a01109; box-shadow: 0 3px 0 #4e0703; }
+#beeKeys button.hit { transform: translateY(3px); box-shadow: none; filter: brightness(1.6); }
+#beeKeys.wait { opacity: .45; }
+@media (min-width: 700px) and (min-height: 600px) { #beeKeys button { height: 56px; font-size: 26px; } #beeClue { font-size: 38px; } #beeWord b { flex-basis: 48px; font-size: 38px; line-height: 58px; } }
+@media (max-height: 460px) { #beePad { gap: 4px; padding-top: 6px; } #beeKeys { gap: 4px; } #beeKeys button { height: 35px; font-size: 19px; } #beeClue { font-size: 25px; } #beeWord, #beeWord b { min-height: 32px; line-height: 34px; font-size: 25px; } #beeKeys div:last-child { position: fixed; right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); width: 128px; } #beeKeys button.done { height: 74px; } #beeKeys { max-width: min(560px, 100vw - 300px); } }
 #take { position: fixed; left: 50%; bottom: calc(22% + env(safe-area-inset-bottom)); transform: translateX(-50%); }
 #keys { position: fixed; left: 0; right: 0; bottom: 18px; text-align: center; font-size: 15px; text-shadow: 0 0 4px #000, 0 0 2px #000; pointer-events: none; transition: opacity 1s; }
 #stick { position: fixed; left: calc(24px + env(safe-area-inset-left)); bottom: calc(26px + env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%; border: 2px solid rgba(228, 217, 187, .3); touch-action: none; }

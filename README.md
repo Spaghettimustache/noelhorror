@@ -9,13 +9,15 @@ Take all four and the door in the big dead tree opens. The notes tell you how to
 and never the same places as last time. Find all seven and the front door opens. Noel has come inside: he walks from room to room, the lights go out where he is, and he hears it when you take a number.
 If he sees you he runs. Get round a corner and stay out of sight, and he loses you.
 
-**Map 3: The Clouds.** Always the last one. White stairs, a playground, doors with nothing behind them, and somebody with wings at the top. Find seven strawberries before the white bar runs out.
+**Map 3: The Spelling Bee.** Back in the classroom, and he's the teacher. He says a word and you type it, with the keys on the screen, a keyboard, or by poking the keys in front of you in a headset. Ten right and you can go. There are three candles: every wrong word, or a word that takes too long, blows one out and he comes closer. When they're all out, he gets you. There are a hundred words, five easy ones and then five hard ones each time.
+
+**Map 4: The Clouds.** Always the last one. White stairs, a playground, doors with nothing behind them, and somebody with wings at the top. Find seven strawberries before the white bar runs out.
 In the playground you can ride both slides, climb the dome and the wall, and keep an eye on the face on the tower: it stops smiling when he's nearly out of patience.
 Each one buys you 18 more seconds, and you can hear the nearest one. One of them isn't a strawberry. He only moves when nobody is looking at him.
 Find all seven and his gate opens, up the big stairs. Run out of time and everything turns red, he comes for you, and then he shuts the game: VR ends and the page goes away, for everybody in the room.
 (A browser won't let a page close a tab you opened yourself, so then it goes blank instead. Go back, or open the address again, to play again.)
 
-You pick the map before you press Play. If friends are already playing, you go where they are. Winning a map takes you to the next: the woods, the school, the clouds, and then the woods again.
+You pick the map before you press Play. If friends are already playing, you go where they are. Winning a map takes you to the next: the woods, the school, the spelling bee, the clouds, and then the woods again.
 
 ## Play
 
@@ -67,11 +69,13 @@ GitHub Pages and Vercel can show the game too, but they can't run rooms: put you
 | `src/maps.js` | The list of maps, in order. The clouds are always last |
 | `src/school.js` | Map 2: the floor plan, the rooms, and every place a number can be |
 | `src/numbers.js` | Map 2's rules: picking the numbers, and how Noel looks for you |
-| `src/clouds.js` | Map 3: the islands, stairs and everything on them, and the strawberries |
+| `src/bee.js` | Map 3's rules, the blackboard, the candles and the keys. How many words and candles are at the top |
+| `src/wordlist.js` | The hundred words and their clues. After adding one, run `node tools/make-words.mjs` so he can say it |
+| `src/clouds.js` | Map 4: the islands, stairs and everything on them, and the strawberries |
 | `src/playground.js` | The playground in the clouds |
 | `src/noel.js`, `src/angel.js` | Noel, and the one in the clouds: how they're built and how they move |
 | `src/game.js` | The rules: hunts, jump scares, notes, the ending. Timings and speeds are here |
-| `src/heaven.js` | Map 3's rules. How many strawberries and how long he waits are at the top |
+| `src/heaven.js` | Map 4's rules. How many strawberries and how long he waits are at the top |
 | `src/ape.js` | The players: body, three-fingered hands, faces, skins |
 | `src/friends.js`, `server/host.js` | Rooms: who's there, where they are, and whose game decides what Noel does |
 | `src/voice.js`, `src/voice-worklet.js` | Talking, and remembering the last five seconds |
@@ -82,7 +86,7 @@ GitHub Pages and Vercel can show the game too, but they can't run rooms: put you
 
 Add `?debug` to the address to get `NOEL` in the browser console: `NOEL.game.scare('Lunge')`
 (or `Drop`, `Behind`, `Runner`, `Blackout`, `Bang`, `Mimic`, `Peek`, `Steps`) sets one off, and `NOEL.game.tell('spot', { x: 0, z: 10 })` starts a hunt.
-In the school, `NOEL.game.lv.digits.forEach(d => NOEL.game.lv.take(d))` finds all seven. In the clouds, `NOEL.game.heaven.end = 0` makes him mad. `NOEL.game.scare('Rush')` plays the fast one.
+In the school, `NOEL.game.lv.digits.forEach(d => NOEL.game.lv.take(d))` finds all seven. At the spelling bee, `NOEL.game.bee.text` is the word. In the clouds, `NOEL.game.heaven.end = 0` makes him mad. `NOEL.game.scare('Rush')` plays the fast one.
 
 Everything in the game is drawn or synthesised by its own code. Libraries: [three.js](https://threejs.org) and
 [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (both MIT). Fonts: Special Elite and Reenie Beanie.

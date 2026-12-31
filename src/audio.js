@@ -19,6 +19,9 @@ export async function start(scareVol = 1) {   // (call it from a click: browsers
   setScareVolume(scareVol); if (ctx.state !== 'running') ctx.resume().catch(() => { });
   if (!sound.ready) { await Promise.all(Object.entries(raw).map(([n, b]) => new Promise(ok => { const done = a => { if (a) B[n] = a; delete raw[n]; ok(); }; try { const p = ctx.decodeAudioData(b, done, () => done()); if (p && p.catch) p.catch(() => { }); } catch { done(); } }))); sound.ready = true; }
 }
+export async function need(name) {   // one of the sounds that only come when they're wanted (there are a hundred words)
+  if (!ctx || B[name]) return; try { const b = await (await fetch(`audio/${name}.mp3`)).arrayBuffer(); B[name] ||= await new Promise((ok, no) => { const p = ctx.decodeAudioData(b, ok, no); p?.catch?.(no); }); } catch { console.warn('sound missing:', name); }
+}
 const session = type => { try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch { } };   // (iPhones and iPads: 'playback' makes sound even with the silent switch on)
 let listening = false; export const capture = on => { listening = on; session(on ? 'play-and-record' : 'playback'); };   // (but Safari won't open the microphone in that mode, so it has to be changed BEFORE asking for it)
 export const wake = () => { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => { }); };

@@ -6,7 +6,7 @@ import { buildForest } from './forest.js';
 import { Game } from './game.js';
 import * as audio from './audio.js';
 import { awake, tidy, VERSION } from './friends.js';
-import { WOODS, SCHOOL, CLOUDS, PLACE, realMap } from './maps.js';
+import { WOODS, SCHOOL, CLOUDS, BEE, PLACE, realMap } from './maps.js';
 import { mic } from './voice.js';
 import { SKINS, swatch } from './ape.js';
 import { G, gpu } from './gfx.js';
@@ -17,7 +17,7 @@ renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.xr.enabled = tr
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(75, 1, 0.04, 90); rig.add(camera); scene.add(rig); gpu.renderer = renderer;
 let game = null, forest = null, mode = 'menu', chunks = [], touch = matchMedia('(pointer: coarse)').matches;
 function resize() {
-  const w = innerWidth, h = innerHeight, m = mode === 'menu'; if (!renderer.xr.isPresenting) { renderer.setPixelRatio(Math.min(devicePixelRatio, 760 / Math.min(w, h), 1.5) * res); renderer.setSize(w, h, false); } camera.aspect = w / h; camera.fov = m ? 50 : w < h ? 88 : 76; camera.clearViewOffset(); if (m && w > h) camera.setViewOffset(w, h, -Math.min(430, w * 0.46) * 0.46, 0, w, h); camera.updateProjectionMatrix(); if (game) { game.snow.material.uniforms.uH.value = renderer.domElement.height; const up = game.map === CLOUDS; game.stage = game.map === SCHOOL ? (w > h ? new V3(4.6, 0, 11.6) : new V3(1.7, 0, 12)) : w > h ? new V3(up ? -1.5 : -1.75, 0, up ? 3.4 : 4.2) : new V3(up ? 0.8 : 0.95, 0, up ? 3.4 : 4.4); camera.far = up ? 420 : 110; camera.near = up ? 0.05 : 0.04; camera.updateProjectionMatrix(); }
+  const w = innerWidth, h = innerHeight, m = mode === 'menu'; if (!renderer.xr.isPresenting) { renderer.setPixelRatio(Math.min(devicePixelRatio, 760 / Math.min(w, h), 1.5) * res); renderer.setSize(w, h, false); } camera.aspect = w / h; camera.fov = m ? 50 : w < h ? 88 : 76; camera.clearViewOffset(); if (m && w > h) camera.setViewOffset(w, h, -Math.min(430, w * 0.46) * 0.46, 0, w, h); camera.updateProjectionMatrix(); if (game) { game.snow.material.uniforms.uH.value = renderer.domElement.height; const up = game.map === CLOUDS; if (!m && bee() && !$('bee').hidden) camera.setViewOffset(w, h, 0, $('beePad').offsetHeight / 2, w, h); game.stage = game.map === BEE ? new V3(-19.3, 0, w > h ? -16.1 : -16.2) : game.map === SCHOOL ? (w > h ? new V3(4.6, 0, 11.6) : new V3(1.7, 0, 12)) : w > h ? new V3(up ? -1.5 : -1.75, 0, up ? 3.4 : 4.2) : new V3(up ? 0.8 : 0.95, 0, up ? 3.4 : 4.4); camera.far = up ? 420 : 110; camera.near = up ? 0.05 : 0.04; camera.updateProjectionMatrix(); }
 }
 addEventListener('resize', () => { if (!renderer.xr.isPresenting) resize(); });
 
@@ -37,11 +37,13 @@ const buzz = (s, ms, hand) => { for (const src of renderer.xr.getSession()?.inpu
 gorilla.onTouch = (i, at, surf, speed) => { if (mode === 'menu') return; audio.tap(surf, at, Math.min(0.25 + speed * 0.14, 1)); if (renderer.xr.isPresenting) buzz(Math.min(0.2 + speed * 0.1, 0.8), 25, i); };
 
 // ---- keyboard and mouse
+const bee = () => game?.map === BEE;
+addEventListener('keydown', e => { if (playing() && bee() && game.bee.key(e)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);   // (while you're spelling, every letter is a letter: Q doesn't leave and M isn't your mic)
 const press = () => { game.press = true; walk.grab = 0.4; };
 const keys = new Set(), view = $('view'), playing = () => mode === 'flat';
 addEventListener('keydown', e => { if (!playing()) return; keys.add(e.code); if (e.code === 'Space') { walk.jump = true; e.preventDefault(); } if (e.code === 'KeyE' && !e.repeat) press(); if (e.code === 'KeyM' && !e.repeat) muteMe(); });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
-const lock = () => { if (!touch && document.pointerLockElement !== view) { try { view.requestPointerLock()?.catch?.(() => { }); } catch { } } };
+const lock = () => { if (!touch && game.want !== BEE && document.pointerLockElement !== view) { try { view.requestPointerLock()?.catch?.(() => { }); } catch { } } };
 let drag = null; const look = (dx, dy, k) => { walk.yaw -= dx * k; walk.pitch = clamp(walk.pitch - dy * k, -1.45, 1.45); };
 view.addEventListener('mousedown', e => { if (!playing() || touch) return; if (document.pointerLockElement === view) press(); else { drag = [e.clientX, e.clientY]; lock(); } });
 addEventListener('mousemove', e => { if (!playing() || touch) return; if (document.pointerLockElement === view) { if (Math.abs(e.movementX) < 300) look(e.movementX, e.movementY, 0.0024); } else if (drag) { look(e.clientX - drag[0], e.clientY - drag[1], 0.005); drag = [e.clientX, e.clientY]; } }); addEventListener('mouseup', () => { drag = null; });
@@ -58,6 +60,7 @@ function readKeys() { const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0; walk
 // ---- the loop
 let last = 0, slow = 0, awakeIn = 2, res = 1; const tmp = new V3(), camAt = new V3();
 function menuCamera(t) {
+  if (bee()) { const tall = innerWidth < innerHeight; camera.position.set(tall ? -14.6 : -16.2, 1.35, -16.5 + Math.sin(t * 0.11) * 0.2); camera.lookAt(-22.3, tall ? 0.2 : 1.6, -16.6); rig.position.set(0, 0, 0); rig.quaternion.identity(); camera.updateMatrixWorld(true); return; }
   if (game.map === SCHOOL) { const tall = innerWidth < innerHeight; camera.position.set(3 + Math.sin(t * 0.11) * 0.25, tall ? 1.7 : 1.5, tall ? 7.9 : 8.3); camera.lookAt(3, tall ? 1.1 : 2.15, 19.5); rig.position.set(0, 0, 0); rig.quaternion.identity(); camera.updateMatrixWorld(true); return; }
   if (game.map === CLOUDS) { const tall = innerWidth < innerHeight; camera.position.set(Math.sin(t * 0.11) * 0.3, tall ? 1.7 : 1.5, tall ? 9.4 : 7.6); camera.lookAt(0, tall ? 1.6 : 4.1, -8); rig.position.set(0, 0, 0); rig.quaternion.identity(); camera.updateMatrixWorld(true); return; }
   const a = innerWidth / innerHeight, p = a < 1, by = forest.door.y, z = Math.max(8.6, 2.5 / (Math.tan(25 * Math.PI / 180) * (p ? a : (innerWidth - Math.min(430, innerWidth * 0.46)) / innerHeight)) + 2.5); camera.position.set(Math.sin(t * 0.11) * (p ? 0.12 : 0.4), by + (p ? 1.15 : 1.35), z); camera.lookAt(0, p ? by + 1.15 - (1.15 - 4.25 + 0.4663 * (z - 2.3)) / (z - 2.3) * z : by + 1.75, 0); rig.position.set(0, 0, 0); rig.quaternion.identity(); camera.updateMatrixWorld(true); }
@@ -80,11 +83,11 @@ function step(dt, frame, now) {
 
 // ---- in and out
 const hud = (n, digits) => { if (digits) [...$('digits').children].forEach((c, i) => { c.textContent = digits[i] ?? ''; c.classList.toggle('on', digits[i] !== null); }); [...$('hud').children].forEach((c, i) => c.classList.toggle('on', i < n)); [...$('berries').querySelectorAll('b')].forEach((c, i) => c.classList.toggle('on', i < n)); }, thing = () => 'Take the ' + (game.map === CLOUDS ? 'strawberry' : game.map === SCHOOL ? 'number' : 'note');
-function mapped() { const up = game.map === CLOUDS; document.body.classList.toggle('sky', up); for (const b of $('maps').children) b.setAttribute('aria-checked', String(+b.dataset.map === game.map)); $('take').textContent = touch ? thing() : 'E   ' + thing(); if (mode === 'flat') { $('hud').hidden = game.map !== WOODS; $('digits').hidden = game.map !== SCHOOL; $('berries').hidden = !up; } resize(); }
+function mapped() { const up = game.map === CLOUDS; document.body.classList.toggle('sky', up); for (const b of $('maps').children) b.setAttribute('aria-checked', String(+b.dataset.map === game.map)); $('take').textContent = touch ? thing() : 'E   ' + thing(); if (mode === 'flat') { $('hud').hidden = game.map !== WOODS; $('digits').hidden = game.map !== SCHOOL; $('berries').hidden = !up; $('touch').hidden = !touch || bee(); $('keys').hidden = touch || bee(); $('beeKeys').hidden = !touch; } resize(); }
 function chooseMap(n) { const theirs = F().on && F().roomMap; if (theirs) n = theirs; else store.set('map', n); if (game.want === n && game.map === n) return; game.want = n; if (mode === 'menu') game.menu(); }
 const F = () => game.friends;
-function showMenu() { if (shut) return; mode = 'menu'; walk.on = true; $('menu').hidden = false; for (const id of ['hud', 'digits', 'berries', 'touch', 'take', 'keys', 'corner']) $(id).hidden = true; if (document.pointerLockElement) document.exitPointerLock(); resize(); game.menu(); }
-function controls() { $('touch').hidden = !touch; $('corner').hidden = false; drawMute(); $('take').textContent = touch ? thing() : 'E   ' + thing(); $('keys').hidden = touch; }
+function showMenu() { if (shut) return; mode = 'menu'; walk.on = true; $('menu').hidden = false; for (const id of ['hud', 'digits', 'berries', 'touch', 'take', 'keys', 'corner', 'bee']) $(id).hidden = true; if (document.pointerLockElement) document.exitPointerLock(); resize(); game.menu(); }
+function controls() { $('touch').hidden = !touch || bee(); $('beeKeys').hidden = !touch; $('corner').hidden = false; drawMute(); $('take').textContent = touch ? thing() : 'E   ' + thing(); $('keys').hidden = touch || bee(); if (bee()) resize(); }
 function begin(m) { mode = m; $('menu').hidden = true; walk.on = m === 'flat'; if (m === 'flat') { mapped(); $('keys').textContent = 'WASD to move, Shift to run, Space to jump, mouse to look, Q to leave' + (F().on ? ', M for your mic' : ''); $('keys').style.opacity = 1; setTimeout(() => { $('keys').style.opacity = 0; }, 9000); controls(); } F().play(true, game.want); game.begin(); clearTimeout(remind); remind = setTimeout(() => { if (mode === m && F().on && (m === 'vr' || !mic.on)) game.note2(`your mic is ${talking() ? 'on' : 'off'}${m === 'vr' ? '. X changes it' : touch ? '' : '. M changes it'}`); }, 11000); }
 let remind = 0; const talking = () => mic.on && !mic.muted, drawMute = () => { $('mute').hidden = !F().on; $('mute').textContent = talking() ? 'Mic on' : 'Mic off'; $('mute').classList.toggle('off', !talking()); };
 async function muteMe() {   // X, M, or the button: works even if you never turned the mic on before
@@ -157,7 +160,7 @@ function lobby() {
 
 (async () => {
   await Promise.all(['40px "Special Elite"', '40px "Reenie Beanie"'].map(f => document.fonts.load(f).catch(() => { }))); await new Promise(r => setTimeout(r, 30));
-  const woods = new THREE.Group(); scene.add(woods); forest = buildForest(woods); forest.root = woods; walk.ladders = forest.ladders; game = new Game(scene, forest); game.onHud = hud; game.onMap = mapped; game.onClose = shutDown; game.buzz = (s, ms) => buzz(s, ms); chunks = woods.children.filter(c => c.userData.chunk); showMenu(); lobby(); if (store.get('shut')) { store.set('shut', ''); $('shut').hidden = false; } if (Q.has('debug')) window.NOEL = { THREE, game, forest, scene, camera, renderer, rig, pose, walk, gorilla, step, begin, chooseMap, shutDown, get shut() { return shut; }, audio, mic, showMenu, headWorld, teleport, hold: () => renderer.setAnimationLoop(null) };
+  const woods = new THREE.Group(); scene.add(woods); forest = buildForest(woods); forest.root = woods; walk.ladders = forest.ladders; game = new Game(scene, forest); game.onHud = hud; game.onMap = mapped; game.onBee = resize; game.onClose = shutDown; game.buzz = (s, ms, hand) => buzz(s, ms, hand); chunks = woods.children.filter(c => c.userData.chunk); showMenu(); lobby(); if (store.get('shut')) { store.set('shut', ''); $('shut').hidden = false; } if (Q.has('debug')) window.NOEL = { THREE, game, forest, scene, camera, renderer, rig, pose, walk, gorilla, step, begin, chooseMap, shutDown, get shut() { return shut; }, audio, mic, showMenu, headWorld, teleport, hold: () => renderer.setAnimationLoop(null) };
   renderer.setAnimationLoop(loop); await audio.preload(); const vr = await navigator.xr?.isSessionSupported?.('immersive-vr').catch(() => false); $('flat').textContent = vr ? 'Play without VR' : 'Play on this screen'; $('flat').classList.toggle('red', !vr); $('flat').disabled = false;
   $('vr').hidden = !vr; $('turnRow').hidden = !vr; $('line').textContent = '';
 })();
