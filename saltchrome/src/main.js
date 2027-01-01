@@ -4,6 +4,7 @@ import { U, Q, SUN, V3, LEVELS, setLevel, clamp, damp, lerp, on, emit } from './
 import * as T from './textures.js';
 import { makeSky } from './sky.js';
 import { W, buildWorld, stream } from './world.js';
+import { updateBoats } from './boats.js';
 import * as C from './city.js';
 import { updateProps, touch, mendFar } from './props.js';
 import { makeMirror } from './water.js';
@@ -100,7 +101,7 @@ export function step(raw) {
   const dt = stepClock(rdt); U.uTime.value += dt; stepPlayer(dt, rdt, ctl); if (playing) { stepLaw(dt, ctl); if (ctl) stepJobs(dt); } hit.clear(); const f = focus(); if (!playing) { f.dx = Math.sin(S.ty || 0); f.dz = Math.cos(S.ty || 0); f.car = null; f.foot = false; }
   stepTraffic(dt, f, ahead); const a = performance.now(); stepCars(dt, f); const b = performance.now(); for (const c of cars) if (c.mode !== 'parked') { const n = Math.abs(c.x - me.x) + Math.abs(c.z - me.z) < 170; if (c.body || c.horn > 0) c.frame(dt, n); else c.st[0] = c.brk; }
   stepCrowd(dt, f, me.mode === 'foot' && playing ? [me.ped] : []); stepFx(dt, S.c3.position); if (playing) stepCamera(S.c3, dt, rdt); else titleCam(rdt); const c1 = performance.now();
-  if (S.n % 5 === 0) updateParks(me.x, me.z); updateProps(me.x, me.z, phase); if (S.n % 240 === 0) mendFar(me.x, me.z, C.posts); stream(S.scene, me.x + f.dx * 25, me.z + f.dz * 25, W.wanted > 2 ? 2.6 : 1.6); const d = performance.now();
+  if (S.n % 5 === 0) updateParks(me.x, me.z); updateProps(me.x, me.z, phase); updateBoats(); if (S.n % 240 === 0) mendFar(me.x, me.z, C.posts); stream(S.scene, me.x + f.dx * 25, me.z + f.dz * 25, W.wanted > 2 ? 2.6 : 1.6); const d = performance.now();
   const u = post.u, sp = me.speed; u.blur.value = playing ? clamp((sp - 20) / 55) * .20 + (1 - clock.s) * .10 : 0; u.hurt.value = Math.max(damp(u.hurt.value, 0, 2.5, rdt), (me.hurt || 0) * .8, me.hp < 30 ? .3 : 0); if (S.n % 12 === 0) S.lit = C.rayWalls(me.x, 3.2, me.z, SUN.x, SUN.y, SUN.z, 330) >= 330 ? 1 : 0; u.ex.value = damp(u.ex.value, S.lit ? 1.30 : 2.0, 1.1, rdt); u.fade.value = damp(u.fade.value, S.fadeTo ?? 1, 6, rdt); post.sunSeen = damp(post.sunSeen, sunSeen(), 9, rdt); if (!S.quiet) draw(dt, f); const e = performance.now(); if (playing) stepHud(rdt); stepAudio(rdt, S.c3, !playing); tune(raw); Object.assign(S.stats, { traffic: a - t0, cars: b - a, rest: c1 - b, stream: d - c1, draw: e - d, all: performance.now() - t0, parts: count() });
 }
 const v0 = new V3(); function sunSeen() { const p = S.c3.position; S.c3.getWorldDirection(v0); return v0.dot(SUN) < .2 ? 0 : C.rayWalls(p.x, p.y, p.z, SUN.x, SUN.y, SUN.z, 400) >= 400 ? 1 : 0; }

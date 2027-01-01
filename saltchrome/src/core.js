@@ -23,7 +23,7 @@ export const U = {
   uTime: { value: 0 }, uSun: { value: SUN }, uSunCol: { value: new THREE.Color(1, .62, .3) },
   uSS: { value: null }, uSSM: { value: new THREE.Matrix4() }, uSSPx: { value: 1 / 4096 }, uSSOn: { value: 0 },
   uNoise: { value: null }, uWet: { value: 1 }, uRefl: { value: null }, uReflM: { value: new THREE.Matrix4() }, uReflOn: { value: 0 },
-  uLive: { value: null }, uLiveOn: { value: 0 }, uSky: { value: null }, uFog: { value: .00062 }, uGlass: { value: 1 },
+  uLive: { value: null }, uLiveOn: { value: 0 }, uSky: { value: null }, uFog: { value: .00045 }, uGlass: { value: 1 },
 };
 
 // ===== Quality: four levels. "Auto" picks one and then keeps the frame rate up by changing the resolution.

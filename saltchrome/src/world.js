@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { U, Q, SUN, V3, lerp, hash } from './core.js';
 import { Buf } from './buf.js';
-import { NX, NZ, ax, az, plan, buildings, buildShell, buildDetail, extraShells, buildGround, buildEdges, buildRamps, cityMaterial, groundMaterial, EAST, WEST, NORTH, SOUTH, SHORE } from './city.js';
+import { NX, NZ, ax, az, plan, buildings, buildShell, buildDetail, extraShells, buildGround, buildEdges, buildRamps, cityMaterial, groundMaterial, EAST, WEST, NORTH, SOUTH, SHORE, poles } from './city.js';
 import { makeProps, treeShadows } from './props.js';
+import { makeBoats } from './boats.js';
 import { makeWater } from './water.js';
 import { AIR } from './sky.js';
 import { HAZE } from './materials.js';
@@ -24,7 +25,7 @@ export async function buildWorld(renderer, scene, tex, tick) {
   add(buildEdges(), W.gmat).layers.disable(1); { const B = new Buf(1024); buildRamps(B); const q = add(B.geo(), W.mat); q.castShadow = true; q.frustumCulled = false; }
   for (const b of buildings) { const k = b.i + ',' + b.j; let c = W.chunks.get(k); if (!c) W.chunks.set(k, c = { k, list: [], x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9, state: 0 }); c.list.push(b); c.x0 = Math.min(c.x0, b.x0); c.x1 = Math.max(c.x1, b.x1); c.z0 = Math.min(c.z0, b.z0); c.z1 = Math.max(c.z1, b.z1); }
   makeProps(scene, W.mat, tex.leaves); await tick(.75);
-  W.water = makeWater(scene, tex.waterN); makeHorizon(scene); await tick(.8);
+  W.water = makeWater(scene, tex.waterN); makeBoats(scene, W.mat); makeHorizon(scene); makeWires(scene); await tick(.8);
   await bakeSun(renderer, tex.leaves); await tick(1);
 }
 // ===== One big shadow map for everything that never moves. It's drawn once, here, and costs nothing while you play.
@@ -46,7 +47,17 @@ function makeHorizon(scene) {
   const h = new THREE.Mesh(g, m); h.frustumCulled = false; h.layers.enable(1); scene.add(h);
   const B = new Buf(256), c = (r, g, b) => [r, g, b]; for (const [x, z, s] of [[SHORE + 900, -520, 1], [SHORE + 1300, 420, 1.3], [SHORE + 620, 640, .8]]) { B.box(x - 7 * s, -2, z - 70 * s, x + 7 * s, 6 * s, z + 70 * s, c(70, 40, 38), .8); B.box(x - 6 * s, 6 * s, z + 48 * s, x + 6 * s, 22 * s, z + 62 * s, c(215, 210, 200), .6); for (let i = 0; i < 9; i++) for (let q = 0; q < 3; q++) if (hash(i, q + x | 0) > .15) B.box(x - 6 * s, (6 + q * 3) * s, z - 62 * s + i * 11.5 * s, x + 6 * s, (8.9 + q * 3) * s, z - 51 * s + i * 11.5 * s, [c(170, 80, 50), c(60, 100, 130), c(190, 160, 80), c(90, 120, 90)][(i + q) % 4], .7); }
   for (let i = 0; i < 9; i++) { const x = SHORE + 90 + hash(i, 1) * 260, z = lerp(NORTH, SOUTH, hash(i, 2)); B.box(x - 1, -2, z - 3.4, x + 1, -.4, z + 3.4, c(240, 236, 226), .4); const k = B.n; for (const s of [1, -1]) { const a = B.v(x, -.2, z - 2.4, s, 0, 0, c(250, 244, 230), .9, 0, 0, 255, 0, 0), b = B.v(x, -.2, z + 2.6, s, 0, 0, c(250, 244, 230), .9, 0, 0, 255, 0, 0), d = B.v(x, 8.5, z + .3, s, 0, 0, c(250, 244, 230), .9, 0, 0, 255, 0, 0); s > 0 ? B.tri(a, d, b) : B.tri(a, b, d); } }
+  // The towers of the next town, over the water on both sides
+  for (const [a0, a1, n, h0] of [[5.28, 5.74, 64, 1], [.64, 1.04, 48, .75]]) for (let i = 0; i < n; i++) { const t = (i + hash(i, 91)) / n, a = lerp(a0, a1, t), d = 1560 + hash(i, 92) * 260, x = Math.cos(a) * d, z = Math.sin(a) * d, w = 8 + hash(i, 93) * 9, h = (30 + 250 * hash(i, 94) ** 2.2 * Math.sin(Math.PI * t) + 50 * hash(i, 95)) * h0, k = [c(196, 186, 172), c(120, 140, 156), c(214, 202, 186), c(96, 118, 132), c(176, 150, 132)][i % 5]; B.box(x - w, -4, z - w * .8, x + w, h, z + w * .8, k, .5); if (i % 3) B.box(x - w * .6, h, z - w * .5, x + w * .6, h * 1.08 + 5, z + w * .5, k, .5); for (let y = 12; y < h - 4; y += 9) B.box(x - w - .8, y, z - w * .8 - .8, x + w + .8, y + 3.2, z + w * .8 + .8, c(70, 84, 96), .2, .6); }
   const s = new THREE.Mesh(B.geo(), W.mat); s.layers.enable(1); s.frustumCulled = false; scene.add(s);
+}
+// ===== Power lines over the old town
+function makeWires(scene) {
+  const p = [], by = new Map(); for (const q of poles) { const k = q.i + ',' + q.s; by.has(k) ? by.get(k).push(q) : by.set(k, [q]); }
+  for (const L of by.values()) { L.sort((a, b) => a.z - b.z); for (let i = 1; i < L.length; i++) { const a = L[i - 1], b = L[i], d = b.z - a.z; if (d > 62 || d < 4) continue; for (const [o, y] of [[-.85, 9.0], [0, 9.06], [.85, 9.0], [.12, 7.5], [.12, 7.2]]) for (let s = 0; s < 8; s++) for (const t of [s / 8, (s + 1) / 8]) p.push(a.x + o, y - Math.sin(Math.PI * t) * d * (y > 8 ? .018 : .03), lerp(a.z, b.z, t)); } }
+  if (!p.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uSun: U.uSun, uFog: U.uFog }, vertexShader: 'varying vec3 vWP; void main(){ vWP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }', fragmentShader: `precision highp float; varying vec3 vWP; ${AIR} ${HAZE} void main(){ float d = distance(vWP, cameraPosition); gl_FragColor = vec4(haze(vec3(.02,.02,.024), vWP), .95 * smoothstep(190., 30., d)); }` });
+  const l = new THREE.LineSegments(g, m); l.frustumCulled = false; l.renderOrder = 903; scene.add(l);
 }
 // ===== Streaming: the close-up detail of a block is built when you get near and dropped when you leave. A few thousandths of a second per frame, never more.
 let job = null;
