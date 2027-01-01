@@ -17,7 +17,7 @@ export function makeWater(scene, waterN) {
       void main(){ vec3 V = normalize(cameraPosition - vWP); float dist = distance(cameraPosition, vWP); vec2 P = vWP.xz; float t = uTime;
         vec2 n = (texture2D(uWN, P * .061 + t * vec2(-.018, .007)).rg + texture2D(uWN, P * .143 + t * vec2(-.012, -.021)).rg + texture2D(uWN, P * .43 + t * vec2(.031, -.027)).rg * .8 + texture2D(uWN, P * .013 + t * vec2(-.004, .003)).rg * 1.2 - 2.) * ${sea ? '.40' : '.16'};
         float fl = 1. / (1. + dist * .0042); vec3 N = normalize(vec3(-n.x * fl, 1., -n.y * fl)); vec3 R = reflect(-V, N); R.y = abs(R.y);
-        float F = .02 + .98 * pow(1. - max(dot(V, N), 0.), 5.); F = min(F, .92);
+        float F = .02 + .98 * pow(abs(1. - max(dot(V, N), 0.)), 5.); F = min(F, .92);
         vec3 deep = vec3(.012,.060,.072), shal = vec3(.05,.21,.20); float dep = ${sea ? `clamp((P.x - ${SHORE.toFixed(1)}) / 55., 0., 1.)` : '.65'}; vec3 body = mix(shal, deep, sqrt(dep)) * 1.25; body += vec3(.10,.17,.09) * max(0., vH + .1) * pow(max(dot(-V, uSun), 0.), 2.) * 2.;
         vec3 rf = textureLod(uSky, R, 1.5).rgb; if (uReflOn > .5) { vec2 uv = vRP.xy / vRP.w + N.xz * ${sea ? '.10' : '.16'}; float e = smoothstep(0., .04, uv.x) * smoothstep(1., .96, uv.x) * smoothstep(1., .96, uv.y) * ${sea ? 'smoothstep(420., 160., dist)' : '1.'}; rf = mix(rf, textureLod(uRefl, uv, 1.).rgb, e); }
         float sv = citySun(vWP, vec3(0., 1., 0.)); vec3 H = normalize(V + uSun); float nh = max(dot(N, H), 0.); float sp = pow(nh, 900.) * 60. + pow(nh, 130.) * 3.2; vec3 c = mix(body * (.35 + .75 * sv), rf, F) + vec3(1.5,.86,.40) * sp * sv;

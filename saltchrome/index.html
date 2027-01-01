@@ -83,6 +83,7 @@ body.touch #spd{right:auto;left:50%;transform:translateX(-50%);bottom:10px;text-
 @media(orientation:portrait){body.touch #spd{left:24px;transform:none;text-align:left;bottom:192px;width:124px}body.touch #job{left:16px;top:138px;max-width:62vw}body.touch #tip{bottom:330px;max-width:86vw}}
 @media(max-height:480px){#title p{margin:8px 0 12px}.logo{font-size:72px}.b{min-height:44px}.b.go{min-height:50px;font-size:28px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.cred{font-size:13px;opacity:.75}.cred a{color:inherit}
 </style>
 <script type="importmap">{"imports":{"three":"../vendor/three.module.min.js"}}</script>
 </head>
@@ -157,7 +158,7 @@ body.touch #spd{right:auto;left:50%;transform:translateX(-50%);bottom:10px;text-
   <div><span><kbd>N</kbd></span><span>Next radio station</span></div><div><span><kbd>M</kbd></span><span>City map</span></div>
   <div><span><kbd>B</kbd></span><span>Look behind</span></div><div><span><kbd>G</kbd></span><span>Drop the job, or get a new one</span></div>
   <div><span><kbd>Esc</kbd></span><span>Pause</span></div><div><span>Gamepad</span><span>Triggers, stick, A drift, B slow, Y in or out</span></div>
-  </div><p style="margin-top:16px">In the air, the same keys tip and roll the car. Stop at a fuel station to fix the bodywork and change the paint; the police lose interest too, if they didn’t see you pull in.</p><div class="row" style="margin-top:20px"><button class="b go back">Done</button></div></div></section>
+  </div><p style="margin-top:16px">In the air, the same keys tip and roll the car. Stop at a fuel station to fix the bodywork and change the paint; the police lose interest too, if they didn’t see you pull in.</p><p class="cred">People: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a>, MIT. Vesper GT: <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept" target="_blank" rel="noopener">Car Concept</a> by Eric Chadwick, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modified.</p><div class="row" style="margin-top:20px"><button class="b go back">Done</button></div></div></section>
 
 <section id="fail" class="layer sheet hide" style="z-index:40"><div><h2>This needs 3D graphics</h2><p id="failt">Your browser couldn’t start WebGL 2. Try the latest Chrome, Edge, Firefox or Safari, and check that hardware acceleration is switched on.</p></div></section>
 <script type="module" src="src/main.js"></script>

@@ -12,7 +12,8 @@ import { loadCars, beginCars, drawCar, endCars, prewarm, smooth, dent, popHood, 
 import { cars, Car, stepCars } from './vehicle.js';
 import { loadFx, stepFx, fx, bloodPool, fuelPool, scorch, skid, clearDebris, opt, count } from './fx.js';
 import { stepTraffic, updateParks, phase, resetTraffic, tally } from './traffic.js';
-import { loadCrowd, stepCrowd, resetCrowd, ahead, peds } from './crowd.js';
+import { beginDrivers, endPeople, peopleCount } from './people.js';
+import { loadCrowd, stepCrowd, resetCrowd, ahead, peds, drawCrowd, makePed } from './crowd.js';
 import { me, cam, clock, init, startCar, stepClock, stepPlayer, stepCamera, respawn, slowmo } from './player.js';
 import { law, stepLaw, loadHeli, calm, crime } from './police.js';
 import { job, purse, loadJobs, offer, drop, stepJobs, earn } from './jobs.js';
@@ -41,9 +42,9 @@ async function load() {
   await part(.06, .24, 'Painting the shopfronts'); t.fac = await T.makeFacades(Math.min(Q.fac, r.capabilities.maxTextureSize), Math.min(8, r.capabilities.getMaxAnisotropy()), tick); t.leaves = leaves;
   await part(.25, .30, 'Bringing the sun up'); sky = makeSky(r, Q.sky); s.add(sky.dome); s.environment = sky.env; s.environmentIntensity = 1.45; sun = new THREE.DirectionalLight(new THREE.Color(1, .60, .30), 8); sun.castShadow = true; sun.shadow.mapSize.set(Q.dyn, Q.dyn); Object.assign(sun.shadow.camera, { left: -EXT, right: EXT, top: EXT, bottom: -EXT, near: 1, far: 230 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; s.add(sun, sun.target);
   await part(.31, .55, 'Building Port Halcyon'); await buildWorld(r, s, t, tick);
-  await part(.56, .66, 'Polishing the cars'); await loadCars(s, tick); prewarm(); await wait(); loadFx(s, parts, decals); loadCrowd(s); loadHeli(s); loadJobs(s);
+  await part(.56, .63, 'Polishing the cars'); await loadCars(s, tick); prewarm(); await wait(); loadFx(s, parts, decals); await part(.64, .70, 'Waking the neighbourhood'); await loadCrowd(s, tick); loadHeli(s); loadJobs(s);
   mir = makeMirror(); post = makePost(r); post.u.ex.value = 1.3; const cc = new THREE.CubeCamera(2.3, 4000, new THREE.WebGLCubeRenderTarget(1)); cc.coordinateSystem = r.coordinateSystem; cc.updateCoordinateSystem(); s.add(cc); for (const k of cc.children) k.layers.set(1); cube = { cc, rt: [mkCube(), mkCube()], f: 0, w: 0, ready: false }; U.uLive.value = sky.city; U.uLiveOn.value = 1; s.add(S.c3); size();
-  await part(.67, .80, 'Waking the neighbourhood'); makeMap(); const X = C.ax[C.NX] + 8.0, Z = C.az[7] + 34; S.home = [X, Z]; init(X, Z); startCar(X, Z, Math.PI); for (let i = 0, w = 1; w && i < 60; i++) { w = stream(s, X, Z, 40); if (!i) S.w0 = Math.max(1, w); await tick(1 - w / S.w0); }
+  await part(.70, .80, 'Opening the streets'); makeMap(); const X = C.ax[C.NX] + 8.0, Z = C.az[7] + 34; S.home = [X, Z]; init(X, Z); startCar(X, Z, Math.PI); for (let i = 0, w = 1; w && i < 60; i++) { w = stream(s, X, Z, 40); if (!i) S.w0 = Math.max(1, w); await tick(1 - w / S.w0); }
   const f = focus(); updateParks(X, Z); for (const c of [...cars]) if (c.mode === 'parked' && Math.hypot(c.x - X, c.z - Z) < 9) c.remove(); stepTraffic(.01, f, ahead); stepCrowd(.01, f, []); for (let i = 0; i < 40; i++) { U.uTime.value += .05; stepTraffic(.05, f, ahead); stepCrowd(.05, f, []); if (i % 10 === 9) await tick(i / 40); }
   await part(.81, .97, 'Warming up the engine'); await warm(tick);
   progress(1, 'Good morning'); el.ready = true; menus({ gfx: v => { S.auto = v === 'auto'; S.scale = 1; applyLevel(v === 'auto' ? guess() : v); $('#gnote').textContent = v === 'auto' ? 'Auto keeps it smooth on this device' : 'Texture sharpness changes the next time you load'; }, play, resume: () => pause(false), again: () => { pause(false); calm(); respawn(...S.home); } }); listen(cv);
@@ -68,7 +69,7 @@ function shade(f) { // the near shadows follow you, a whole texel at a time so t
   const p = 2 * EXT / Q.dyn, d = me.mode === 'car' ? 19 : 14, x = f.x + f.dx * d, z = f.z + f.dz * d; sc.set(x, 0, z); const a = Math.round(sc.dot(LX) / p) * p, b = Math.round(sc.dot(LY) / p) * p, c = sc.dot(SUN); sc.set(0, 0, 0).addScaledVector(LX, a).addScaledVector(LY, b).addScaledVector(SUN, c); sun.target.position.copy(sc); sun.position.copy(sc).addScaledVector(SUN, 110); sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
 }
 function draw(dt, f, all) {
-  const { r, scene, c3 } = S; r.info.reset(); beginCars(c3); const px = c3.position.x, pz = c3.position.z, bon = S.state === 'play' && cam.mode === 2 && me.mode === 'car'; for (const c of cars) drawCar(c, px, pz); endCars(); for (const c of cars) if (c.own && c.own.stale) { smooth(c.own, c.type); break; }
+  const { r, scene, c3 } = S; r.info.reset(); beginCars(c3); beginDrivers(); const px = c3.position.x, pz = c3.position.z, bon = S.state === 'play' && cam.mode === 2 && me.mode === 'car'; for (const c of cars) drawCar(c, px, pz); endCars(); endPeople(); for (const c of cars) if (c.own && c.own.stale) { smooth(c.own, c.type); break; }
   shade(f); r.shadowMap.needsUpdate = Q.level > 0 || S.n % 2 === 0 || all; if (r.shadowMap.needsUpdate) { r.setRenderTarget(post.target); } sky.dome.position.set(0, 0, 0);
   mir.cam.near = c3.near; const m0 = r.shadowMap.needsUpdate; r.shadowMap.needsUpdate = false; if (Q.refl && c3.position.y > .05) mir.render(r, scene, c3, [W.water.sea, W.water.can]); else U.uReflOn.value = 0; liveCube(all); r.shadowMap.needsUpdate = m0;
   const d = r.info.render.calls; r.setRenderTarget(post.target); r.clear(); r.render(scene, c3); S.stats.calls = r.info.render.calls; S.stats.tris = r.info.render.triangles; S.stats.pre = d; r.setRenderTarget(null); post.render(c3);
@@ -105,5 +106,5 @@ export function step(raw) {
 const v0 = new V3(); function sunSeen() { const p = S.c3.position; S.c3.getWorldDirection(v0); return v0.dot(SUN) < .2 ? 0 : C.rayWalls(p.x, p.y, p.z, SUN.x, SUN.y, SUN.z, 400) >= 400 ? 1 : 0; }
 // The view behind the title: round the car, slowly
 let tt = 0; function titleCam(rdt) { tt += rdt; const a = -.95 + Math.sin(tt * .10) * .2, r = 6.6 + Math.sin(tt * .13) * .5, c = S.c3, w = c.aspect > 1 ? 1.75 : 0, y = me.yaw; c.position.set(me.x + Math.sin(y + a) * r, .95 + .25 * Math.sin(tt * .11), me.z + Math.cos(y + a) * r); c.up.set(0, 1, 0); c.lookAt(me.x - Math.cos(y + a) * w, .95, me.z + Math.sin(y + a) * w); const f = c.aspect < 1 ? 66 : 44; if (c.fov !== f) { c.fov = f; c.updateProjectionMatrix(); } c.updateMatrixWorld(); S.ty = y + a + Math.PI; }
-if (/[?&]dev/.test(location.search)) window.SC = { S, me, cam, clock, cars, law, job, purse, peds, W, C, Q, U, I, key, hit, step, crime, Car, CARS, THREE, emit, on, respawn, applyLevel, tally, draw, focus, fx, prefs, startCar, slowmo, pause };
+if (/[?&]dev/.test(location.search)) window.SC = { S, me, cam, clock, cars, law, job, purse, peds, W, C, Q, U, I, key, hit, step, crime, Car, CARS, THREE, emit, on, respawn, applyLevel, tally, draw, focus, fx, prefs, startCar, slowmo, pause, drawCrowd, makePed, peopleCount };
 load().catch(e => { console.error(e); $('#failt').textContent = 'It couldn’t finish loading: ' + e.message; $('#fail').classList.remove('hide'); });

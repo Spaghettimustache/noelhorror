@@ -1,10 +1,11 @@
 // ===== You: at the wheel, on foot, and the camera that follows
 import * as THREE from 'three';
-import { U, clamp, lerp, sstep, damp, wrapPi, rng, emit, on } from './core.js';
+import { U, clamp, lerp, sstep, damp, wrapPi, TAU, rng, emit, on } from './core.js';
 import { groundH, nearby, rayWalls, inWater, onRoad, nearX, nearZ, ax, az, R as RH, EAST, PROM, SHORE, WEST, NORTH, SOUTH, CANAL, bx } from './city.js';
 import { Car, cars } from './vehicle.js';
 import { CARS } from './cars.js';
-import { makePed, knock, tumble, spawnRunner, pose } from './crowd.js';
+import { makePed, who, knock, tumble, spawnRunner, pose } from './crowd.js';
+import { stride } from './people.js';
 import { setLane, nearestLane, paint } from './traffic.js';
 import { I, hit } from './input.js';
 import { fx } from './fx.js';
@@ -17,7 +18,7 @@ const CAMS = ['Chase camera', 'Far camera', 'Bonnet camera'];
 
 export function startCar(x, z, yaw, type = 'vesper', col = [.78, .10, .008]) { const c = new Car(type, col, 'dyn'); c.place(x, z, yaw); c.wake(); cars.push(c); take(c); c.st[2] = .12; cam.yaw = yaw; return c; }
 export function take(c) { c.wake(); c.asleep = false; c.assist = true; c.keep = true; c.driver = true; c.was = 'mine'; if (c.park) { c.park.car = null; c.park.used = 1; c.park = null; } me.car = c; me.last = c; me.mode = 'car'; me.near = null; me.air = null; }
-export function init(x, z) { me.ped = makePed(x, z); Object.assign(me.ped, { skin: [.42, .24, .145], top: [.02, .10, .12], leg: [.03, .05, .11], hair: 0, hc: .05, sc: 1.02, h: 1.02, seed: .36, me: true }); }
+export function init(x, z) { me.ped = makePed(x, z); Object.assign(me.ped, { av: who('player'), tint: [1, 1, 1, 1], act: '', h: 1, seed: .36, me: true }); }
 
 function leave(fast) {
   const c = me.car, b = c.body, p = me.ped, e = c.m.elements, s = Math.hypot(b.v[0], b.v[2]); let side = 1; const W = c.t.W + .55, free = q => { const x = c.x + e[0] * W * q, z = c.z + e[2] * W * q; let ok = !inWater(x, z); nearby(x, z, .35, o => { if (c.y < o.y + o.h) ok = false; }); return ok; }; if (!free(1) && free(-1)) side = -1;
@@ -58,7 +59,7 @@ export function stepPlayer(dt, rdt, ctl) {
       let g = groundH(p.x, p.z), on_ = null; for (const c of cars) { const dx = p.x - c.x, dz = p.z - c.z; if (dx * dx + dz * dz > 12) continue; const e = c.m.elements, lx = dx * e[0] + dz * e[2], lz = dx * e[8] + dz * e[10], W = c.t.W + .28, H = c.t.H + .28; if (Math.abs(lx) > W || Math.abs(lz) > H || p.y > c.y + c.t.top - .1) { continue; } const v = c.body ? c.body.v : [Math.sin(c.yaw) * c.v, 0, Math.cos(c.yaw) * c.v], sp = Math.hypot(v[0], v[2]); if (sp > 3 && c !== me.last || sp > 5) { fall(v[0] * .85, clamp(sp * .16, .8, 5), v[2] * .85); emit('thud', p.x, p.z, clamp(sp / 14, .3, 1)); cam.shake = .5; return; } const px = W - Math.abs(lx), pz = H - Math.abs(lz); if (px < pz) { const q = Math.sign(lx) * px; p.x += e[0] * q; p.z += e[2] * q; } else { const q = Math.sign(lz) * pz; p.x += e[8] * q; p.z += e[10] * q; } on_ = c; }
       if (inWater(p.x, p.z) && p.x < SHORE - 1 || p.x > SHORE + 9 || p.z < NORTH - 1.6 && p.x > EAST - 5 || p.z > SOUTH + 1.6 && p.x > EAST - 5) { p.x = ox; p.z = oz; p.v = 0; g = groundH(ox, oz); } if (g - p.y > .7) { p.x = ox; p.z = oz; g = groundH(ox, oz); }
       if (hit.has('jump') && ctl && p.y <= g + .05) { me.jumpV = 4.4; } me.jumpV -= 12.5 * dt; p.y += me.jumpV * dt; if (p.y <= g) { if (me.jumpV < -9) fall(Math.sin(p.yaw) * 3, 0, Math.cos(p.yaw) * 3); p.y = me.jumpV <= 0 && g - p.y < .5 ? (g - p.y > .02 ? damp(p.y, g, 25, dt) : g) : g; if (me.jumpV < 0) me.jumpV = 0; if (g - p.y < .02) p.y = g; }
-      p.g = damp(p.g, p.v < .2 ? 0 : p.v < 3 ? clamp(p.v / 1.4, .4, 1.25) : clamp(1 + (p.v - 2) / 3.2, 1, 2), 9, dt); p.ph += dt * (p.v < 3 ? p.v * 3.9 : 3.4 + p.v * 1.75); me.x = p.x; me.z = p.z; me.y = p.y; me.yaw = p.yaw; me.vx = Math.sin(p.yaw) * p.v; me.vz = Math.cos(p.yaw) * p.v; me.speed = p.v;
+      p.g = damp(p.g, p.v < .2 ? 0 : p.v < 3 ? clamp(p.v / 1.4, .4, 1.25) : clamp(1 + (p.v - 2) / 3.2, 1, 2), 9, dt); p.ph += dt * p.v * TAU / stride(p); me.x = p.x; me.z = p.z; me.y = p.y; me.yaw = p.yaw; me.vx = Math.sin(p.yaw) * p.v; me.vz = Math.cos(p.yaw) * p.v; me.speed = p.v;
       me.near = findCar(); if (ctl && hit.has('enter') && me.near && !(me.enter > 0)) getIn(me.near);
     }
   }

@@ -246,7 +246,7 @@ export function groundMaterial(waterN) {
     fNormal: `{ vec3 Nw = normalize(vWN); vec2 g1 = vec2(texture2D(uNoise, P * .83 + vec2(.004, 0.)).g - nC.g, texture2D(uNoise, P * .83 + vec2(0., .004)).g - nC.g) * gN * near * 1.3 * (1. - pud);
       vec2 rp = (texture2D(uWN, P * .35 + uTime * vec2(.021, .013)).rg + texture2D(uWN, P * .21 - uTime * vec2(.015, .019)).rg - 1.) * .055 * pud; vec3 nn = normalize(Nw + vec3(-g1.x + rp.x, 0., -g1.y + rp.y)); normal = normalize((viewMatrix * vec4(nn, 0.)).xyz); }`,
     fMaps: `#include <lights_fragment_maps>
-      { vec3 V = normalize(cameraPosition - vWP), nw = normalize((vec4(normal, 0.) * viewMatrix).xyz); float F = .025 + .975 * pow(1. - max(dot(V, normalize(mix(vec3(0., 1., 0.), nw, .6))), 0.), 5.); float shine = max(pud, damp * .55 * step(.01, ww));
+      { vec3 V = normalize(cameraPosition - vWP), nw = normalize((vec4(normal, 0.) * viewMatrix).xyz); float F = .025 + .975 * pow(abs(1. - max(dot(V, normalize(mix(vec3(0., 1., 0.), nw, .6))), 0.)), 5.); float shine = max(pud, damp * .55 * step(.01, ww));
         if (shine > .01) { vec3 rf; if (uReflOn > .5) { vec2 uv = vRP.xy / vRP.w + nw.xz * .35 * (1. - vec2(0., .5)); uv += (nC.g - .5) * .03 * (1. - pud); rf = textureLod(uRefl, uv, mix(3.2, 0., pud)).rgb; } else rf = textureLod(uSky, reflect(-V, nw), mix(4., 1., pud)).rgb * (.35 + .65 * smoothstep(.05, .4, reflect(-V, nw).y));
           radiance = mix(radiance, vec3(0.), shine); totalEmissiveRadiance += rf * F * shine * mix(.75, 1.15, pud); } }`,
     fAO: 'reflectedLight.indirectDiffuse *= cav; reflectedLight.indirectSpecular *= cav;',
