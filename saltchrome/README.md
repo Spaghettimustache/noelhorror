@@ -10,6 +10,7 @@ An original open-world driving game set at sunrise in Port Halcyon, a made-up se
 | Space | handbrake, jump on foot |
 | F | get in or out, take a car |
 | Shift | slow motion (run on foot) |
+| Touch | left thumb walks and drives: push to go, let go to stop, pull back to reverse |
 | C, B | change camera, look behind |
 | H, N | horn or siren, next radio station |
 | R | roll the car back over |

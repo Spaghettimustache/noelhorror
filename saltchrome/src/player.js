@@ -6,12 +6,12 @@ import { Car, cars } from './vehicle.js';
 import { CARS } from './cars.js';
 import { makePed, who, knock, tumble, spawnRunner, pose } from './crowd.js';
 import { stride } from './people.js';
-import { setLane, nearestLane, paint } from './traffic.js';
+import { setLane, nearestLane, paint, clearKerb } from './traffic.js';
 import { I, hit } from './input.js';
 import { fx } from './fx.js';
 
 const Rr = rng(9091);
-export const me = { mode: 'car', car: null, ped: null, x: 0, z: 0, y: 0, yaw: 0, vx: 0, vz: 0, speed: 0, hp: 100, near: null, air: null, down: 0, enter: 0, out: 0, last: null, jumpV: 0, py: 0 };
+export const me = { mode: 'foot', car: null, ped: null, x: 0, z: 0, y: 0, yaw: 0, vx: 0, vz: 0, speed: 0, hp: 100, near: null, air: null, down: 0, enter: 0, out: 0, last: null, jumpV: 0, py: 0 };
 export const clock = { s: 1, want: 1, auto: 0, meter: 1, use: true, manual: false };   // slow motion
 export const cam = { mode: 0, yaw: 0, pitch: .1, ox: 0, oy: 0, idle: 9, shake: 0, fov: 60, d: 7, pos: new THREE.Vector3(), tgt: new THREE.Vector3(), fy: 1, roll: 0, kick: 0, sens: 1, invert: false };
 const CAMS = ['Chase camera', 'Far camera', 'Bonnet camera'];
@@ -20,9 +20,13 @@ export function startCar(x, z, yaw, type = 'vesper', col = [.78, .10, .008]) { c
 export function take(c) { c.wake(); c.asleep = false; c.assist = true; c.keep = true; c.driver = true; c.was = 'mine'; if (c.park) { c.park.car = null; c.park.used = 1; c.park = null; } me.car = c; me.last = c; me.mode = 'car'; me.near = null; me.air = null; }
 export function init(x, z) { me.ped = makePed(x, z); Object.assign(me.ped, { av: who('player'), tint: [1, 1, 1, 1], act: '', h: 1, seed: .36, me: true }); }
 
+// Step away from a car and leave it where it is
+function letGo(c) { c.assist = false; c.keep = false; c.driver = false; c.control(0, 0, 0, false); c.boost = 1; c.airctl = null; c.horn = 0; c.lamps = 0; c.age = 0; me.mode = 'foot'; me.car = null; me.air = null; }
+// Standing on your own two feet, ready to go
+export function stand(x, z, yaw) { const p = me.ped; if (me.car) letGo(me.car); Object.assign(p, { x, z, y: groundH(x, z), yaw, v: 0, g: 0, fl: 0, md: 0, body: null, dead: false, st: 'me' }); me.mode = 'foot'; me.near = null; me.air = null; me.py = 0; me.jumpV = 0; me.x = x; me.z = z; me.y = p.y; me.yaw = yaw; me.vx = me.vz = me.speed = 0; cam.yaw = yaw; cam.ox = cam.oy = 0; cam.pitch = .1; cam.snap = true; }
 function leave(fast) {
   const c = me.car, b = c.body, p = me.ped, e = c.m.elements, s = Math.hypot(b.v[0], b.v[2]); let side = 1; const W = c.t.W + .55, free = q => { const x = c.x + e[0] * W * q, z = c.z + e[2] * W * q; let ok = !inWater(x, z); nearby(x, z, .35, o => { if (c.y < o.y + o.h) ok = false; }); return ok; }; if (!free(1) && free(-1)) side = -1;
-  c.assist = false; c.keep = false; c.driver = false; c.control(0, 0, 0, false); c.boost = 1; c.airctl = null; c.horn = 0; c.lamps = 0; c.age = 0; p.x = c.x + e[0] * W * side; p.z = c.z + e[2] * W * side; p.y = Math.max(groundH(p.x, p.z), c.y < 5 && c.y > -.5 ? c.y : 0); p.yaw = c.yaw; p.v = 0; p.body = null; p.st = 'me'; p.fl = 0; p.g = 0; p.dead = false; me.py = 0; me.jumpV = 0; me.mode = 'foot'; me.car = null; me.air = null; cam.ox = 0; cam.oy = 0;
+  letGo(c); p.x = c.x + e[0] * W * side; p.z = c.z + e[2] * W * side; p.y = Math.max(groundH(p.x, p.z), c.y < 5 && c.y > -.5 ? c.y : 0); p.yaw = c.yaw; p.v = 0; p.body = null; p.st = 'me'; p.fl = 0; p.g = 0; p.dead = false; me.py = 0; me.jumpV = 0; cam.ox = 0; cam.oy = 0;
   if (s > 4.5 || fast) fall(b.v[0] + e[0] * 2 * side, 1.6 + (fast ? 3 : 0), b.v[2] + e[2] * 2 * side); emit('door', c); return p;
 }
 function fall(vx, vy, vz) { const p = me.ped, s = Math.hypot(vx, vz); p.st = 'me'; knock(p, vx, vy, vz); p.dead = false; me.hp -= Math.max(0, s - 3.5) * 3.2; me.down = 0; if (me.hp <= 0) { p.dead = true; emit('out', 'hurt'); } }
@@ -44,7 +48,7 @@ export function stepClock(dt) {
 export function stepPlayer(dt, rdt, ctl) {
   const p = me.ped; me.hurt = damp(me.hurt || 0, 0, 2.4, rdt); if (me.hp > 0) me.hp = Math.min(100, me.hp + rdt * (me.hp < 40 ? 1.2 : .5));
   if (me.mode === 'car') {
-    const c = me.car, b = c.body; c.asleep = false; c.still = 0; if (ctl) { c.control(I.thr, 0, I.str, I.hand); c.boost = 1.22; c.airctl = c.air > .1 ? [I.hand && I.thr > 0 ? 1 : I.thr < 0 ? -1 : 0, -I.str] : null; if (I.horn !== me.hw) { me.hw = I.horn; if (I.horn && c.type === 'cop') { c.siren = !c.siren; c.st[3] = c.siren ? 4 : 0; } } c.horn = I.horn && c.type !== 'cop' ? .1 : 0; } else c.control(0, .6, 0, false); c.lamps = 1;
+    const c = me.car, b = c.body; c.asleep = false; c.still = 0; if (ctl) { c.control(I.thr, I.brk, I.str, I.hand); c.boost = 1.22; c.airctl = c.air > .1 ? [I.hand && I.thr > 0 ? 1 : I.thr < 0 ? -1 : 0, -I.str] : null; if (I.horn !== me.hw) { me.hw = I.horn; if (I.horn && c.type === 'cop') { c.siren = !c.siren; c.st[3] = c.siren ? 4 : 0; } } c.horn = I.horn && c.type !== 'cop' ? .1 : 0; } else c.control(0, .6, 0, false); c.lamps = 1;
     me.x = c.x; me.z = c.z; me.y = c.y; me.yaw = c.yaw; me.vx = b.v[0]; me.vz = b.v[2]; me.speed = Math.hypot(b.v[0], b.v[2]);
     // In the air
     if (!c.ground && !c.sunk && c.air > .12) { const a = me.air ||= { x: c.x, z: c.z, t: 0, h: 0, y: b.p[1], s: me.speed, r: 0, up: 1 }; a.t += dt; a.h = Math.max(a.h, b.p[1] - groundH(c.x, c.z) - c.cg); a.r += Math.hypot(b.w[0], b.w[2]) * dt; if (a.t > .26 && a.h > .7 && a.s > 11 && !a.sm) { a.sm = true; if (clock.auto < .1) slowmo(1.7, .26); }  }
@@ -65,10 +69,10 @@ export function stepPlayer(dt, rdt, ctl) {
   }
   me.enter = Math.max(0, me.enter - rdt); me.told = Math.max(0, (me.told || 0) - rdt) || 0; if (ctl && hit.has('cam')) { cam.mode = (cam.mode + 1) % 3; emit('say', '', CAMS[cam.mode], 'tip'); }
 }
-// Put you (and a working car) back on the road near a point
-export function respawn(x, z, keep) {
-  const i = clamp(nearX(x), 1, ax.length - 2), j = clamp(nearZ(z), 1, az.length - 2); let car = keep && me.last && !me.last.dead && !me.last.gone && !me.last.drown ? me.last : null; if (me.car && me.car !== car) { me.car.assist = false; me.car.keep = false; me.car.driver = false; me.car.control(0, 0, 0, false); } const px = ax[i] - 5.25, pz = az[j] + RH + 16; for (const c of [...cars]) if (c !== car && !c.keep && Math.hypot(c.x - px, c.z - pz) < 9) c.remove(); me.ped.body = null; me.ped.dead = false; me.ped.st = 'me'; me.hp = 100; me.air = null; clock.auto = 0;
-  if (!car) car = startCar(px, pz, 0, me.last ? me.last.type === 'cop' ? 'marlin' : me.last.type : 'vesper', me.last && me.last.type !== 'cop' ? me.last.col : undefined); else { car.place(px, pz, 0); take(car); car.hp = Math.max(car.hp, 45); car.sunk = 0; } me.x = px; me.z = pz; cam.yaw = 0; cam.snap = true;
+// Put you back on the pavement near a point, with a working car at the kerb beside you
+export function respawn(x, z, home) {
+  const i = clamp(nearX(x), 1, ax.length - 2), j = clamp(nearZ(z), 1, az.length - 2); if (me.car) letGo(me.car); const px = home ? x : ax[i] - 7.9, pz = home ? z : az[j] + RH + 16, yaw = home ? Math.PI : 0; clearKerb(px, pz, yaw); me.ped.body = null; me.ped.dead = false; me.ped.st = 'me'; me.hp = 100; me.air = null; clock.auto = 0;
+  startCar(px, pz, yaw, me.last ? me.last.type === 'cop' ? 'marlin' : me.last.type : 'vesper', me.last && me.last.type !== 'cop' ? me.last.col : undefined); stand(home ? px + 3.4 : px - 3.4, home ? pz + 2 : pz - 2, yaw);
 }
 
 // ===== The camera

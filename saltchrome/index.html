@@ -74,9 +74,10 @@ kbd{display:inline-block;min-width:30px;text-align:center;padding:2px 8px 3px;ma
 #wide{position:fixed;inset:0;pointer-events:none;z-index:9}#wide::before,#wide::after{content:"";position:absolute;left:0;right:0;height:8vh;background:#000;transform:scaleY(0);transition:transform .35s}#wide::before{top:0;transform-origin:top}#wide::after{bottom:0;transform-origin:bottom}#wide.on::before,#wide.on::after{transform:none}
 
 /* fingers */
+#pad{position:absolute;left:0;bottom:0;width:44%;height:62%}
 #touch{z-index:12;pointer-events:none;padding:0}#touch>*{pointer-events:auto;touch-action:none}
-.t{position:absolute;width:var(--s,68px);height:var(--s,68px);border-radius:50%;background:#0d2b3399;box-shadow:inset 0 0 0 2px #ffffff66;font:700 19px/1 var(--dis);display:grid;place-items:center;padding:4px}.t.dn{background:#fff6e8cc;color:var(--ink)}
-#stick{position:absolute;left:max(20px,env(safe-area-inset-left));bottom:max(20px,env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;background:#0d2b3366;box-shadow:inset 0 0 0 2px #ffffff55}#stick i{position:absolute;left:45px;top:45px;width:60px;height:60px;border-radius:50%;background:#fff6e8c8}
+.t{position:absolute;width:var(--s,68px);height:var(--s,68px);border-radius:50%;background:#0d2b3399;box-shadow:inset 0 0 0 2px #ffffff66;font:700 19px/1 var(--dis);display:grid;place-items:center;padding:4px}.t.big{background:#f2542de0}.t.dn{background:#fff6e8cc;color:var(--ink)}
+#stick{pointer-events:none!important;position:absolute;left:max(20px,env(safe-area-inset-left));bottom:max(20px,env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;background:#0d2b3366;box-shadow:inset 0 0 0 2px #ffffff55}#stick i{position:absolute;left:45px;top:45px;width:60px;height:60px;border-radius:50%;background:#fff6e8c8}
 body.touch #map{left:max(16px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));bottom:auto;width:112px}body.touch #job{left:calc(max(16px,env(safe-area-inset-left)) + 128px);max-width:36vw}body.touch #job b{font-size:24px}body.touch #job span{font-size:14px}body.touch #job .tm{font-size:32px}
 body.touch #spd{right:auto;left:50%;transform:translateX(-50%);bottom:10px;text-align:center;width:150px}body.touch #spd b{font-size:58px}body.touch #spd .lab{display:none}body.touch #tip{bottom:120px;font-size:15px}body.touch #cash{top:max(64px,env(safe-area-inset-top))}body.touch #cash b{font-size:34px}
 @media(max-width:700px){body:not(.touch) #spd{width:150px}#cash b{font-size:36px}#heat i{width:22px}body.touch #say{top:30%}}
@@ -106,8 +107,8 @@ body.touch #spd{right:auto;left:50%;transform:translateX(-50%);bottom:10px;text-
 
 <section id="title" class="layer hide">
   <h1 class="logo">Salt &amp;<br>Chrome</h1>
-  <p>Six in the morning in Port Halcyon. The rain has just stopped, the sun is coming up over the sea, and the whole city is yours to drive.</p>
-  <div class="row"><button class="b go" id="play">Drive</button><button class="b" id="oset">Settings</button><button class="b" id="okey">Controls</button></div>
+  <p>Six in the morning in Port Halcyon. The rain has just stopped, the sun is coming up over the sea, and the whole city is yours.</p>
+  <div class="row"><button class="b go" id="play">Play</button><button class="b" id="oset">Settings</button><button class="b" id="okey">Controls</button></div>
 </section>
 
 <section id="hud" class="layer hide" aria-live="off">
@@ -119,14 +120,12 @@ body.touch #spd{right:auto;left:50%;transform:translateX(-50%);bottom:10px;text-
 </section>
 
 <section id="touch" class="layer hide">
-  <div id="stick"><i></i></div>
-  <button class="t" data-t="gas" style="--s:92px;right:max(18px,env(safe-area-inset-right));bottom:96px">Gas</button>
-  <button class="t" data-t="brk" style="--s:74px;right:calc(max(18px,env(safe-area-inset-right)) + 104px);bottom:26px">Brake</button>
-  <button class="t" data-t="hand" style="right:calc(max(18px,env(safe-area-inset-right)) + 12px);bottom:20px">Drift</button>
-  <button class="t" data-t="slow" style="--s:60px;right:calc(max(18px,env(safe-area-inset-right)) + 112px);bottom:112px">Slow</button>
-  <button class="t" data-t="horn" style="--s:54px;right:calc(max(18px,env(safe-area-inset-right)) + 24px);bottom:200px">Horn</button>
-  <button class="t" data-a="enter" style="--s:60px;right:calc(max(18px,env(safe-area-inset-right)) + 92px);bottom:184px">Get out</button>
-  <button class="t" data-a="flip" style="--s:48px;right:calc(max(18px,env(safe-area-inset-right)) + 166px);bottom:176px">Flip</button>
+  <div id="pad"></div><div id="stick"><i></i></div>
+  <button class="t" data-t="hand" style="--s:92px;right:max(20px,env(safe-area-inset-right));bottom:max(26px,env(safe-area-inset-bottom))">Drift</button>
+  <button class="t" data-t="slow" style="--s:60px;right:calc(max(20px,env(safe-area-inset-right)) + 108px);bottom:28px">Slow</button>
+  <button class="t" data-t="horn" style="--s:56px;right:calc(max(20px,env(safe-area-inset-right)) + 18px);bottom:134px">Horn</button>
+  <button class="t" data-a="enter" style="--s:66px;right:calc(max(20px,env(safe-area-inset-right)) + 92px);bottom:106px">Get out</button>
+  <button class="t" data-a="flip" style="--s:66px;right:calc(max(20px,env(safe-area-inset-right)) + 176px);bottom:60px">Flip</button>
   <button class="t" data-a="cam" style="--s:44px;right:max(16px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top))">Cam</button>
   <button class="t" data-a="pause" style="--s:44px;right:calc(max(16px,env(safe-area-inset-right)) + 54px);top:max(12px,env(safe-area-inset-top))">Menu</button>
   <button class="t" data-a="map" style="--s:44px;right:calc(max(16px,env(safe-area-inset-right)) + 108px);top:max(12px,env(safe-area-inset-top))">Map</button>
@@ -157,7 +156,7 @@ body.touch #spd{right:auto;left:50%;transform:translateX(-50%);bottom:10px;text-
   <div><span><kbd>H</kbd></span><span>Horn, or siren</span></div><div><span><kbd>R</kbd></span><span>Roll the car back over</span></div>
   <div><span><kbd>N</kbd></span><span>Next radio station</span></div><div><span><kbd>M</kbd></span><span>City map</span></div>
   <div><span><kbd>B</kbd></span><span>Look behind</span></div><div><span><kbd>G</kbd></span><span>Drop the job, or get a new one</span></div>
-  <div><span><kbd>Esc</kbd></span><span>Pause</span></div><div><span>Gamepad</span><span>Triggers, stick, A drift, B slow, Y in or out</span></div>
+  <div><span><kbd>Esc</kbd></span><span>Pause</span></div><div><span>Gamepad</span><span>Left stick goes and steers (or use the triggers), A drift, B slow, Y in or out</span></div>
   </div><p style="margin-top:16px">In the air, the same keys tip and roll the car. Stop at a fuel station to fix the bodywork and change the paint; the police lose interest too, if they didn’t see you pull in.</p><p class="cred">People: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a>, MIT. Vesper GT: <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept" target="_blank" rel="noopener">Car Concept</a> by Eric Chadwick, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modified.</p><div class="row" style="margin-top:20px"><button class="b go back">Done</button></div></div></section>
 
 <section id="fail" class="layer sheet hide" style="z-index:40"><div><h2>This needs 3D graphics</h2><p id="failt">Your browser couldn’t start WebGL 2. Try the latest Chrome, Edge, Firefox or Safari, and check that hardware acceleration is switched on.</p></div></section>
